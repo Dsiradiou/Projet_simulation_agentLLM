@@ -337,6 +337,9 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   Mêmes ville et quartiers en C0 et en C1 (E1).
 - Géométrie et attribution calculées en Python, publiées dans `monde.plan` 1.1 (`payload.ville`) et
   dans Redis ; Godot dessine lieux et routes à leurs positions, sans logique.
+- Remplissage du décor (19 nov., `decor.gd`, `_remplir`) : immeubles, maisons tournées vers la rue,
+  squares, parkings, lampadaires, voitures et promenade du front de mer comblent les vides. Décor
+  seul, tirage fixe par plan (même scène en rejeu) ; ni la simulation ni `monde.plan` ne changent.
 - Mesuré le 10 nov. (C0, 3 graines, 30 jours) : aucun lieu vide ; à 120 agents, une paire d'agents sur
   deux se croise contre 95 % avec sept zones, et l'adoption est nettement plus lente. Le calibrage de
   l'oubli tient avec la ville (C0, 5 graines, 90 jours).

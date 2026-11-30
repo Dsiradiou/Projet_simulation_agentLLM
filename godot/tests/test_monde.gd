@@ -163,8 +163,19 @@ func _initialize() -> void:
 	verifier(habitant.zone == "domicile_2" and monde._place_de["baigneur_occasionnel_01"][0] == "domicile_2", "un habitant rentre dans son quartier")
 	monde._instantane({"lieux": lieux_ville, "ville": ville, "agents": [], "perturbations": []})
 	verifier(decor.ville.get("plan") == "lineaire", "l'instantané du pont garde la ville")
+	# 19 nov. : remplissage de la ville (décor seul) : des bâtiments entre les lieux, jamais sur un
+	# lieu ni sur une rue, et la même ville à chaque construction (le rejeu montre la même scène).
+	var remplis: Array = decor.occupes.duplicate(true)
+	var batiments := remplis.filter(func(o): return o[2] in ["maison", "immeuble", "tour"])
+	verifier(batiments.size() > 20, "la ville se remplit de bâtiments entre ses lieux")
+	verifier(remplis.all(func(o): return not decor._dans_un_lieu(o[0], 0.0)), "rien n'est construit sur un lieu")
+	verifier(batiments.all(func(o): return o[0].distance_to(decor._route_proche(o[0])) > Decor.LARGEUR_ROUTE / 2.0 + 3.0), "ni sur une rue")
+	verifier(remplis.any(func(o): return o[2] == "lampadaire"), "des lampadaires bordent les rues")
+	decor.construire(lieux_ville, ville)
+	verifier(decor.occupes == remplis, "le même plan donne toujours la même ville")
 	monde._sur_message({"type": "pont.rejeu", "run_id": "ancien", "evenements": 3})
 	verifier(decor.est_d_origine(), "un rejeu sans plan revient à la maquette")
+	verifier(decor.occupes.is_empty(), "la maquette d'origine n'est pas remplie")
 
 	# Étape 15 bis : interface de paramétrage, construite d'après la description du pont.
 	var menu: Parametrage = monde.menu

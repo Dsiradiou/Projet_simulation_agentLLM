@@ -13,6 +13,11 @@
 # la position calculée par la simulation (`sim/ville.py`), et les routes du plan sont tracées. Le
 # terrain, la mer et la lisière d'arbres s'étendent à la ville. Aucune logique ici : la scène dessine
 # ce qu'elle reçoit.
+#
+# Remplissage (19 nov.) : les vides entre les lieux se couvrent d'immeubles (centre), de maisons
+# (périphérie), de squares, de parkings, de lampadaires et de voitures, et une promenade longe le
+# front de mer. Décor seul, tiré avec un générateur fixe pour un même plan : la simulation n'en sait
+# rien (seules comptent les positions des lieux), et le rejeu redessine la même ville.
 class_name Decor
 extends Node3D
 
@@ -53,6 +58,21 @@ const NOMS_PLANS := {
 }
 const COULEUR_ROUTE := Color("6b7280")
 const LARGEUR_ROUTE := 3.2
+# Remplissage de la ville (19 nov.) : emprise réservée à chaque type de lieu autour du centre de
+# son aire (bâtiments, aire des habitants, jauge, étiquette), en x puis en z : [min, max].
+const EMPRISES_TYPE := {
+	"domicile": [Vector2(-9, 9), Vector2(-13, 5)],
+	"centre_commercial": [Vector2(-12, 14), Vector2(-11, 5)],
+	"pharmacie": [Vector2(-6, 6), Vector2(-8, 5)],
+	"reseaux_sociaux": [Vector2(-6, 6), Vector2(-6, 5)],
+	"piscine": [Vector2(-7, 7), Vector2(-5, 6)],
+	"terrain_sport": [Vector2(-8, 8), Vector2(-5.5, 6)],
+}
+const Z_PROMENADE := -1.5  # promenade du front de mer, entre la ville et la plage
+const PAS_PARCELLE := 8.0  # une parcelle par case : un bâtiment, un square ou un parking
+const MAISONS := ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u"]
+const IMMEUBLES := ["a", "b", "c", "d", "f", "g", "h", "i", "j", "k", "l", "m"]
+const VOITURES := ["car_sedan", "car_hatchback", "car_stationwagon", "car_taxi"]
 
 var lieux: Array = []  # lieux du décor, dans l'ordre du plan
 var ville := {}  # géographie de la ville du plan (taille, plan, positions, routes) ; vide sinon
@@ -70,6 +90,8 @@ var _ecrans: Array[Label3D] = []
 var _halos := {}  # lieu -> anneau de mise en évidence (perturbation)
 var _stocks := {}  # point de vente -> étiquette du stock de la marque (étape 13)
 var _jauges := {}  # lieu -> [racine, {sens: segment}, étiquette, largeur] (étape 14)
+var occupes: Array = []  # remplissage de la ville : [position (x, z), rayon, nature] de chaque élément
+var _rues: Array = []  # routes du plan et promenade du front de mer : [début, fin, piétonne]
 
 
 func construire(liste: Array = [], geographie: Dictionary = {}) -> void:
@@ -82,6 +104,8 @@ func construire(liste: Array = [], geographie: Dictionary = {}) -> void:
 		d.clear()
 	_ecrans.clear()
 	_ecran = null
+	occupes.clear()
+	_rues.clear()
 	lieux = []
 	var positions: Dictionary = geographie.get("positions", {}) if liste.size() > 0 else {}
 	ville = geographie if positions.size() > 0 else {}
@@ -115,6 +139,9 @@ func construire(liste: Array = [], geographie: Dictionary = {}) -> void:
 				_piscine(lieu, Vector3(14, 0, 1) + o)
 			"terrain_sport":
 				_terrain(lieu, Vector3(-27, 0, 1) + o)
+	if not ville.is_empty():
+		_promenade()
+		_remplir()
 	_arbres()
 	for lieu in lieux:
 		_halos[lieu] = _halo(lieu)
@@ -542,9 +569,193 @@ func _terrain(lieu: String, centre: Vector3) -> void:
 	etiquette(nom_lieu(lieu), centre + Vector3(0, 3.8, 0))
 
 
+# --- remplissage de la ville (19 nov.) ----------------------------------------------------------
+
+
+func _remplir() -> void:
+	## Les espaces entre les lieux se remplissent comme une ville : immeubles au centre, maisons
+	## vers la périphérie, tournés vers la rue la plus proche, quelques squares et parkings, puis
+	## lampadaires et voitures garées le long des routes. Décor seul : la simulation n'en sait rien
+	## (les distances qui comptent sont celles des lieux). Tirage fixe pour un même plan : le direct
+	## et le rejeu montrent la même ville.
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = hash("%s:%s" % [ville.get("taille", ""), ville.get("plan", "")])
+	var centre := _centre_ville()
+	var rayon := 0.0
+	for lieu in lieux:
+		if type_de(lieu) != "plage":
+			var c: Vector3 = aires[lieu][0]
+			rayon = maxf(rayon, centre.distance_to(Vector2(c.x, c.z)))
+	rayon += 14.0
+	var b := bornes()
+	var x := b.position.x - 30.0
+	while x <= b.end.x + 30.0:
+		var z := -4.0 - PAS_PARCELLE / 2.0
+		while z >= b.position.y - 40.0:
+			var p := Vector2(x + hasard.randf_range(-1, 1), z + hasard.randf_range(-1, 1))
+			_parcelle(p, centre, rayon, hasard)
+			z -= PAS_PARCELLE
+		x += PAS_PARCELLE
+	_bords_de_rue(hasard)
+
+
+func _promenade() -> void:
+	## Promenade piétonne du front de mer, devant toute la ville : les maisons du bord de mer s'y
+	## alignent. Décor seul, comme le remplissage.
+	var littoral := false  # une avenue longe déjà la côte (plan linéaire à une rangée)
+	for r in ville.get("routes", []):
+		_rues.append([Vector2(float(r[0]), float(r[1])), Vector2(float(r[2]), float(r[3])), false])
+		littoral = littoral or (absf(float(r[1]) - float(r[3])) < 0.1 and float(r[1]) > -6.0)
+	if littoral:
+		return
+	var b := bornes()
+	var a := Vector2(b.position.x - 30.0, Z_PROMENADE)
+	var c := Vector2(b.end.x + 30.0, Z_PROMENADE)
+	boite(Vector3(c.x - a.x, 0.03, LARGEUR_ROUTE), Vector3((a.x + c.x) / 2.0, -0.005, Z_PROMENADE), Color("d8c7a1"))
+	_rues.append([a, c, true])
+
+
+func _centre_ville() -> Vector2:
+	## Le cœur de la ville : la place des réseaux sociaux, toujours au centre (`sim/ville.py`).
+	for lieu in lieux:
+		if type_de(lieu) == "reseaux_sociaux":
+			var c: Vector3 = aires[lieu][0]
+			return Vector2(c.x, c.z)
+	var r := bornes()
+	return Vector2(r.get_center().x, r.get_center().y)
+
+
+func _parcelle(p: Vector2, centre: Vector2, rayon: float, hasard: RandomNumberGenerator) -> void:
+	## Une case du quadrillage : rien sur un lieu ni sur une rue ; la ville se clairsème au-delà
+	## de son rayon et loin des rues.
+	if _dans_un_lieu(p, 2.5):
+		return
+	var q := _route_proche(p)
+	var dr := p.distance_to(q)
+	if dr < LARGEUR_ROUTE / 2.0 + 3.6:
+		return
+	var d := p.distance_to(centre)
+	var densite := 1.0 if d < rayon else clampf(1.0 - (d - rayon) / 30.0, 0.0, 1.0)
+	densite *= clampf(1.3 - dr / 60.0, 0.45, 1.0)
+	if hasard.randf() >= densite:
+		return
+	var vers := (q - p).normalized() if dr > 0.01 else Vector2(0, 1)
+	var rot := rad_to_deg(atan2(-vers.x, -vers.y))  # façade vers la rue (180° : vers la mer)
+	var pos := Vector3(p.x, 0, p.y)
+	var tirage := hasard.randf()
+	var choix := hasard.randi()
+	if tirage < 0.08:
+		_square(pos, hasard)
+	elif tirage < 0.14 and dr < 14.0:
+		_parking(pos, rot, hasard)
+	elif d < rayon * 0.2 and tirage < 0.45:
+		modele("res://assets/kenney_ville_commerces/building-skyscraper-%s.glb" % "abcde"[choix % 5], pos, rot, 2.5)
+		occupes.append([p, 3.5, "tour"])
+	elif d < rayon * 0.42:
+		modele("res://assets/kenney_ville_commerces/building-%s.glb" % IMMEUBLES[choix % IMMEUBLES.size()], pos, rot, 3.0)
+		occupes.append([p, 3.5, "immeuble"])
+	else:
+		modele("res://assets/kenney_ville_maisons/building-type-%s.glb" % MAISONS[choix % MAISONS.size()], pos, rot, 3.0)
+		occupes.append([p, 3.0, "maison"])
+		if hasard.randf() < 0.55:  # un arbre au jardin, à côté de la maison
+			var cote := Vector2(-vers.y, vers.x) * (3.3 if hasard.randf() < 0.5 else -3.3) - vers * 1.2
+			modele("res://assets/kenney_ville_maisons/tree-large.glb", pos + Vector3(cote.x, 0, cote.y), hasard.randf_range(0, 360), 3.0)
+
+
+func _square(pos: Vector3, hasard: RandomNumberGenerator) -> void:
+	var n := "res://assets/kenney_nature/"
+	boite(Vector3(7, 0.04, 7), pos, Color("7cb85c"))
+	modele(n + "tree_oak.glb", pos, hasard.randf_range(0, 360), 3.0)
+	var plantes := ["plant_bushLarge.glb", "flower_redA.glb", "plant_bush.glb", "flower_yellowA.glb"]
+	for i in plantes.size():
+		var a := TAU * i / plantes.size() + hasard.randf_range(-0.4, 0.4)
+		modele(n + plantes[i], pos + Vector3(cos(a), 0, sin(a)) * 2.6, hasard.randf_range(0, 360), 3.0)
+	modele("res://assets/kaykit_ville/bench.gltf", pos + Vector3(0, 0, 3.0), 0, 4.0)
+	occupes.append([Vector2(pos.x, pos.z), 3.5, "square"])
+
+
+func _parking(pos: Vector3, rot: float, hasard: RandomNumberGenerator) -> void:
+	var dalle := boite(Vector3(7.5, 0.03, 6.0), pos, Color("8a9099"))
+	dalle.rotation_degrees.y = rot
+	var base := Basis(Vector3.UP, deg_to_rad(rot))
+	for i in 3:
+		if hasard.randf() < 0.75:
+			var voiture: String = VOITURES[hasard.randi() % VOITURES.size()]
+			modele("res://assets/kaykit_ville/%s.gltf" % voiture, pos + base * Vector3(-2.4 + 2.4 * i, 0.3, 0), rot, 4.0)
+	occupes.append([Vector2(pos.x, pos.z), 3.5, "parking"])
+
+
+func _bords_de_rue(hasard: RandomNumberGenerator) -> void:
+	## Le long de chaque route : un lampadaire tous les 15 m, d'un côté puis de l'autre, et des
+	## voitures garées (pas sur la promenade) ; jamais sur un lieu ni sur une autre rue (carrefours).
+	var cote := 1.0
+	for i in _rues.size():
+		var r: Array = _rues[i]
+		var a: Vector2 = r[0]
+		var b: Vector2 = r[1]
+		var longueur := a.distance_to(b)
+		if longueur < 0.01:
+			continue
+		var u := (b - a) / longueur
+		var normale := Vector2(-u.y, u.x)
+		var t := 4.0
+		while t < longueur - 2.0:
+			cote = -cote
+			var bord := a + u * t + normale * cote * (LARGEUR_ROUTE / 2.0 + 0.5)
+			if bord.y < 2.0 and not _dans_un_lieu(bord, 1.0) and bord.distance_to(_route_proche(bord)) > LARGEUR_ROUTE / 2.0 + 0.3:
+				var vers := -normale * cote  # le bras du lampadaire au-dessus de la chaussée
+				modele("res://assets/kaykit_ville/streetlight.gltf", Vector3(bord.x, 0, bord.y), rad_to_deg(atan2(vers.y, -vers.x)), 4.0)
+				occupes.append([bord, 0.6, "lampadaire"])
+			# Garée au bord de la chaussée, loin des carrefours (des autres rues).
+			var place := a + u * (t + 7.0) + normale * cote * (LARGEUR_ROUTE / 2.0 - 0.75)
+			if not r[2] and hasard.randf() < 0.22 and t + 7.0 < longueur - 3.0 and place.y < 0.0 and not _dans_un_lieu(place, 1.0) and _loin_des_autres_rues(place, i, LARGEUR_ROUTE / 2.0 + 2.5):
+				var voiture: String = VOITURES[hasard.randi() % VOITURES.size()]
+				modele("res://assets/kaykit_ville/%s.gltf" % voiture, Vector3(place.x, 0.3, place.y), rad_to_deg(atan2(u.x, u.y)), 4.0)
+				occupes.append([place, 2.0, "voiture"])
+			t += 15.0
+
+
+func _dans_un_lieu(p: Vector2, marge: float) -> bool:
+	## Sur l'emprise d'un lieu des terres (bâtiments, aire des habitants, jauge, étiquette).
+	for lieu in lieux:
+		var t := type_de(lieu)
+		if not EMPRISES_TYPE.has(t):
+			continue
+		var c: Vector3 = aires[lieu][0]
+		var e: Array = EMPRISES_TYPE[t]
+		if p.x > c.x + e[0].x - marge and p.x < c.x + e[0].y + marge and p.y > c.z + e[1].x - marge and p.y < c.z + e[1].y + marge:
+			return true
+	return false
+
+
+func _route_proche(p: Vector2) -> Vector2:
+	## Point le plus proche sur les rues (routes du plan et promenade) ; très loin sans rue.
+	var meilleur := p + Vector2(0, 1000)
+	for r in _rues:
+		var q := Geometry2D.get_closest_point_to_segment(p, r[0], r[1])
+		if p.distance_to(q) < p.distance_to(meilleur):
+			meilleur = q
+	return meilleur
+
+
+func _loin_des_autres_rues(p: Vector2, sauf: int, distance: float) -> bool:
+	for j in _rues.size():
+		if j != sauf and p.distance_to(Geometry2D.get_closest_point_to_segment(p, _rues[j][0], _rues[j][1])) < distance:
+			return false
+	return true
+
+
+func _libre(p: Vector2, marge: float) -> bool:
+	## Aucun élément du remplissage à moins de son rayon plus `marge`.
+	for o in occupes:
+		if p.distance_to(o[0]) < float(o[1]) + marge:
+			return false
+	return true
+
+
 func _arbres() -> void:
-	## Lisière d'arbres derrière la dernière rangée de zones ; dans une ville, des arbres épars
-	## entre les lieux et autour, jamais sur eux.
+	## Lisière d'arbres derrière la dernière rangée de zones ; dans une ville, des arbres dans les
+	## vides que le remplissage a laissés et autour de la ville, jamais sur un lieu ni sur une rue.
 	var hasard := RandomNumberGenerator.new()
 	hasard.seed = 42
 	var nature := "res://assets/kenney_nature/"
@@ -553,10 +764,10 @@ func _arbres() -> void:
 		var b := bornes()
 		var n := 0
 		var essais := 0
-		while n < 48 and essais < 800:
+		while n < 90 and essais < 2000:
 			essais += 1
 			var pos := Vector3(hasard.randf_range(b.position.x - 40, b.end.x + 40), 0, hasard.randf_range(b.position.y - 40, -18))
-			if _loin_des_lieux(pos, 20.0):
+			if _loin_des_lieux(pos, 16.0) and _libre(Vector2(pos.x, pos.z), 2.0):
 				modele(nature + modeles[n % 3], pos, hasard.randf_range(0, 360), 3.0)
 				n += 1
 		return
