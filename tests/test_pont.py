@@ -293,6 +293,24 @@ def test_replay_websocket_streams_the_recorded_run(tmp_path: Path) -> None:
         assert ws.receive_json()["type"] == "pont.erreur"
 
 
+def test_bridge_gives_the_run_length_from_its_manifest(tmp_path: Path) -> None:
+    """La scène affiche « Jour n / durée » (spécifications visuelles, 1er déc.) : le pont lit la
+    durée dans le manifeste du run, et ne la donne pas quand il ne la connaît pas."""
+    from bridge.app import duree_du_run
+
+    _, events, _ = _run_en_memoire(2)
+    _ecrire_historique(_avec_run_id(events, "run_d"), tmp_path, "run_d")
+    assert duree_du_run("run_d", tmp_path) is None  # pas de manifeste
+    (tmp_path / "run_d" / "manifest.json").write_text(
+        json.dumps({"config": {"simulation": {"duree_jours": 30}}}), encoding="utf-8"
+    )
+    assert duree_du_run("run_d", tmp_path) == 30
+    assert duree_du_run("../run_d", tmp_path) is None and duree_du_run(None, tmp_path) is None
+    client, _ = _client(runs_dir=tmp_path)
+    with client, client.websocket_connect("/ws?rejeu=run_d") as ws:
+        assert ws.receive_json()["duree_jours"] == 30
+
+
 def test_replay_end_is_closed_by_the_client(tmp_path: Path, monkeypatch) -> None:
     """Fermé par le pont juste après la dernière rafale, Godot perdait la fin du rejeu : le pont
     attend que le client ferme, et ne ferme lui-même qu'après un délai."""

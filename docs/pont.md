@@ -24,9 +24,9 @@ soit des **messages du pont**, dont le type commence par `pont.` :
 
 | Type | Quand | Champs |
 | --- | --- | --- |
-| `pont.instantane` | À la connexion en direct | `run` (run_id, statut, jour, minute), `jour`, `meteo`, `lieux` (zones du run, les sept d'origine pour un run sans plan), `ville` (géographie de la ville, ou `null` : voir plus bas), `zones` (présents et porteurs par zone), `agents` (fiche de chaque agent, avec son `agent_id`), `perturbations` récentes |
-| `pont.nouveau_run` | Un nouveau run démarre (son `monde.plan`, ou le pas du jour 1 d'un run plus ancien) | `run_id` (repartir d'un monde vide) |
-| `pont.rejeu` | Début d'un rejeu | `run_id`, `evenements` (nombre à venir) |
+| `pont.instantane` | À la connexion en direct | `run` (run_id, statut, jour, minute), `jour`, `meteo`, `lieux` (zones du run, les sept d'origine pour un run sans plan), `ville` (géographie de la ville, ou `null` : voir plus bas), `zones` (présents et porteurs par zone), `agents` (fiche de chaque agent, avec son `agent_id`), `perturbations` récentes, `duree_jours` (durée prévue du run, lue dans son manifeste ; `null` si inconnue, 1er déc.) |
+| `pont.nouveau_run` | Un nouveau run démarre (son `monde.plan`, ou le pas du jour 1 d'un run plus ancien) | `run_id` (repartir d'un monde vide), `duree_jours` (ou `null`) |
+| `pont.rejeu` | Début d'un rejeu | `run_id`, `evenements` (nombre à venir), `duree_jours` (ou `null`) |
 | `pont.fin_rejeu` | Fin d'un rejeu : c'est au client de fermer la connexion (le pont attend 30 s, puis ferme) | `run_id` |
 | `pont.erreur` | Rejeu impossible | `detail` |
 

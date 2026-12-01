@@ -156,7 +156,12 @@ class SuiviDirect:
         )
         if event.run_id != vue.run_id and (nouveau or vue.run_id is None):
             vue.reinitialiser(event.run_id)
-            diffusion.diffuser(json.dumps({"type": "pont.nouveau_run", "run_id": event.run_id}))
+            duree = duree_du_run(event.run_id, self.services.runs_dir)
+            diffusion.diffuser(
+                json.dumps(
+                    {"type": "pont.nouveau_run", "run_id": event.run_id, "duree_jours": duree}
+                )
+            )
         if event.run_id == vue.run_id:
             vue.appliquer(event)
             diffusion.diffuser(brut)
@@ -192,6 +197,18 @@ def _lieux(monde: dict[str, str]) -> list[str]:
     return json.loads(monde["lieux"]) if monde.get("lieux") else list(lieux_du_monde())
 
 
+def duree_du_run(run_id: str | None, runs_dir: Path) -> int | None:
+    """Durée prévue du run en jours, lue dans son manifeste (bandeau « Jour n / durée » de la
+    scène, 1er déc.) ; None si le run est inconnu ou si son manifeste ne la donne pas."""
+    if not run_id or Path(run_id).name != run_id:
+        return None
+    try:
+        manifeste = json.loads((runs_dir / run_id / "manifest.json").read_text(encoding="utf-8"))
+        return int(manifeste["config"]["simulation"]["duree_jours"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 async def instantane_direct(services: Services) -> dict:
     courant = await services.etat.run_courant()
     run_id = courant.get("run_id")
@@ -200,6 +217,7 @@ async def instantane_direct(services: Services) -> dict:
         "type": "pont.instantane",
         "run": courant or None,
         "jour": int(courant.get("jour") or monde.get("jour") or 0),  # jour en cours
+        "duree_jours": duree_du_run(run_id, services.runs_dir),  # 1er déc.
         "meteo": json.loads(monde["meteo"]) if monde.get("meteo") else None,
         "lieux": _lieux(monde),
         "ville": json.loads(monde["ville"]) if monde.get("ville") else None,  # 10 nov.
@@ -401,7 +419,12 @@ async def _flux_rejeu(
         return
     try:
         await websocket.send_json(
-            {"type": "pont.rejeu", "run_id": run_id, "evenements": len(events)}
+            {
+                "type": "pont.rejeu",
+                "run_id": run_id,
+                "evenements": len(events),
+                "duree_jours": duree_du_run(run_id, services.runs_dir),
+            }
         )
         async for event in rejouer(events, vitesse):
             await websocket.send_text(ev.encode(event).decode("utf-8"))
