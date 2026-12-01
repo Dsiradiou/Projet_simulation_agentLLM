@@ -76,6 +76,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 | Mémoire sélective, oubli et mémoire collective (1re partie) | ✅ terminée |
 | 16 | Calibrage de l'oubli, flacons selon l'usage, écart au jour 1, sens des rôles LLM | ✅ terminée |
 | 16 | Ville à taille et plan urbain choisis | ✅ terminée |
+| 16 bis | Visualisation : ville vivante et modes d'observation ([`docs/visuel/`](docs/visuel/)) | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
 | 18 | Préparation de la soutenance | à venir |
@@ -207,7 +208,7 @@ plage, sa pharmacie ; on n'y voit que les porteurs et les messages de zone de so
 est construit d'après le plan du run (`monde.plan`) : les plages se suivent le long de la côte, les
 autres zones s'alignent en rangées vers l'intérieur.
 
-Dans la scène : la pastille sous chaque habitant donne son sens (vert efficace, rose tendance, gris
+Dans la scène : la pastille sous chaque habitant donne son sens (vert efficace, rose tendance, orange
 banal, violet dépassé), le flacon jaune signale un porteur, les bulles montrent les messages,
 l'écran de la place affiche la dernière publication. La météo du jour se voit : ciel et lumière,
 brume, pluie, orage avec éclairs (perturbation injectée), air qui ondule et couleurs chaudes en
@@ -215,6 +216,25 @@ canicule, nuages à l'horizon (étape 15 bis). Clic sur un habitant : sa fiche (
 du bas : injecter une perturbation, pause, reprise, arrêt (D3), ou choisir un run à rejouer.
 Caméra : molette, clic droit, flèches. Les maquettes comparées sont dans
 [`docs/maquettes/`](docs/maquettes/).
+
+**Ville vivante et modes d'observation (1er déc.).** D'après l'atlas et le cahier des spécifications
+visuelles ([`docs/visuel/`](docs/visuel/), bilan dans
+[`docs/visuel/rapport-visualisation.md`](docs/visuel/rapport-visualisation.md)) : palette d'été, rues
+avec trottoirs et marquage, enseignes colorées par type de lieu, littoral (palmiers, phare, ponton,
+voiliers). Les habitants marchent **par les rues** (trajet calculé par la scène : la simulation ne
+donne que le lieu du jour) ; trajet en cours en cyan, parcours passés en tirets, destination
+marquée ; les messages sont des arcs dorés (jamais confondus avec un trajet), les regroupements des
+anneaux violets avec leurs présents. Trois modes : **1 vue globale**, **2 suivi d'un agent** (la
+caméra le suit, son historique s'affiche), **3 interactions** ; « Quartier suivant » visite les
+quartiers, « Réseau » relie les agents qui se sont parlé (message direct, ou parole entendue dans un lieu). Légende, mini-carte (un clic
+recentre), réglages d'affichage (trajets, destinations, historique et sa période, regroupements,
+messages, bulles, densité), journal à l'heure simulée. Touches : 1, 2, 3, Échap, H (masquer
+l'interface). Options : `-- --vue suivi|interactions --plan-proche`.
+
+```powershell
+.venv\Scripts\python -m sim.run --config configs/demo-visuel.yaml   # ville hippodamienne, 60 agents, 30 jours
+<Godot>.exe --path godot -- --rejeu <run_id> --vitesse 1           # puis la rejouer
+```
 
 ## Pont vers l'interface
 

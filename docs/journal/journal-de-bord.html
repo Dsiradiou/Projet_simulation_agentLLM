@@ -2895,5 +2895,77 @@ plus tardif), puis les campagnes d'expériences (C0 à C3 sur 5 graines, synchro
 avec et sans RAG, un run de référence 120 × 90).</p>
 </section>
 
+<section class="step">
+<h2>Étape 16 bis — Visualisation : ville vivante et modes d'observation</h2>
+<p class="meta">1er décembre 2026 · Exigences concernées : D1 (visualisation en direct et en rejeu), D2
+(inspection d'un agent), C3 (deux horloges : le journal montre le temps simulé), E3 (rejeu sans LLM, même
+scène), B1 (sens partagé lisible), F6 (ce qui est affiché remonte à un événement).</p>
+
+<h3>Objectif</h3>
+<p>Rapprocher la scène Godot de l'<strong>atlas « une ville vivante »</strong> et du <strong>cahier des
+spécifications visuelles</strong> proposés par le binôme (rangés dans <code>docs/visuel/</code>) : une ville
+belle à regarder, mais où chaque effet aide à comprendre un état, un déplacement ou une interaction réelle de
+la simulation. Le travail a été mené d'une traite, sans validation intermédiaire, à la demande du binôme ; le
+bilan détaillé est dans <code>docs/visuel/rapport-visualisation.md</code>.</p>
+
+<h3>Règle suivie</h3>
+<p>La scène reste de la <strong>représentation</strong> : aucune fonction ajoutée ne change la simulation,
+ses règles ou ses résultats, ni le plan publié. Ce que la scène calcule elle-même est dit à l'écran : la
+simulation ne publie qu'un lieu par jour et par agent, le trajet dans les rues est donc calculé par la scène, et
+la légende l'écrit.</p>
+
+<h3>Ce qui a été fait</h3>
+<ul>
+  <li><strong>Rendu</strong> : palette d'été (herbe vive, sable, mer turquoise en bandes, écume), rues gris
+    bleuté avec trottoirs et marquage, lumière chaude aux ombres douces, enseigne colorée par type de lieu
+    lisible de loin, littoral (palmiers, phare, ponton, voiliers). La brume de la météo délavait toute la vue de
+    loin même à densité nulle : elle n'est plus activée que les jours qui en ont.</li>
+  <li><strong>Déplacements</strong> : graphe des rues tiré du plan (croisements et carrefours en T), plus
+    court chemin ; l'agent marche par les rues, son trajet est un ruban cyan, sa destination un anneau ; ses
+    30 derniers parcours forment un historique en tirets. De loin, un marqueur à la couleur du sens flotte
+    au-dessus de chaque agent, cerclé d'or pour un porteur.</li>
+  <li><strong>Deux codes visuels séparés</strong> : le déplacement au sol, la transmission d'information en
+    l'air (arc doré et impulsion pour un message direct ou une publication, onde pour une parole dans un lieu),
+    seulement quand un <code>agent.message</code> existe. Regroupements : anneau violet et compteur des
+    présents.</li>
+  <li><strong>Trois modes d'observation</strong> : vue globale, suivi d'un agent (la caméra le suit, son
+    historique s'affiche), interactions (regroupements et messages, sans trajets) ; visite des quartiers et vue
+    réseau (agents qui se sont parlé : message direct ou parole entendue dans un lieu). Changer de mode n'interrompt pas le run.</li>
+  <li><strong>Interface</strong> : bandeau « Jour n / durée » (durée fournie par le pont), légende,
+    mini-carte cliquable, réglages d'affichage, journal à l'heure simulée, fiche avec quartier et état de
+    déplacement, panneaux ancrés aux coins de la fenêtre, touche H pour tout masquer.</li>
+  <li><strong>Démonstration</strong> : <code>configs/demo-visuel.yaml</code> (60 agents, plan hippodamien,
+    format recommandé pour la première version, 30 jours), run enregistré <code>20261201-005534-demo-visuel-s42 (arrêté au jour 29 sur 30 par manque de mémoire vive, rejouable tel quel)</code>.</li>
+</ul>
+
+<p><img src="../visuel/captures/vue-globale.jpg" alt="Vue globale de la ville hippodamienne" style="width:100%"></p>
+<p><img src="../visuel/captures/suivi.jpg" alt="Suivi d'un agent" style="width:49%"> <img src="../visuel/captures/reseau.jpg" alt="Vue réseau" style="width:49%"></p>
+
+<h3>Vérifications</h3>
+<p>Tests de la scène enrichis (trajet par les rues, graphe, transmissions, regroupements, modes, quartiers,
+densité, mini-carte, heure simulée), tous réussis ; test du pont pour la durée du run ; 318 tests Python hors services réussis ;
+ruff sans remarque. Captures de contrôle sur les quatre plans et la maquette à sept zones. Fluidité : 120 agents tous en mouvement chaque seconde dans une grande ville, 52 à 56 images par seconde en moyenne (40 au plus bas).</p>
+
+<h3>Constats</h3>
+<ul>
+  <li>L'image de référence est une illustration générée : la scène en reprend la direction, pas la densité de
+    détails peints. Le nom de la marque n'est jamais écrit par la scène (règle du projet).</li>
+  <li>Le graphe social n'est pas publié par la simulation : la vue réseau ne montre que les liens observés.
+    Le publier demanderait une nouvelle version de <code>monde.plan</code> (à décider).</li>
+  <li>Couleur du sens « banal » passée du gris à l'orange de l'atlas (le gris se confondait avec les routes) :
+    à confirmer par le binôme.</li>
+</ul>
+
+<h3>À retenir pour l'oral</h3>
+<ul>
+  <li>Un trajet et une transmission sont deux phénomènes : on ne les dessine jamais avec le même trait.</li>
+  <li>La scène dit ce qu'elle invente : le trajet dans les rues est calculé pour l'œil, la simulation ne
+    connaît qu'un lieu par jour.</li>
+</ul>
+
+<h3>Prochaine étape</h3>
+<p>Inchangée : run C1 dev de contrôle avec X2, durée des runs de campagne, puis les campagnes d'expériences.</p>
+</section>
+
 </body>
 </html>

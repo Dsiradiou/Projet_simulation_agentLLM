@@ -131,7 +131,7 @@ Depuis la racine, avec l'environnement `.venv` (Python 3.12) :
 | Console en direct | `.venv\Scripts\python -m bus.console` (avant le run, second terminal) |
 | Rejeu sans LLM | `.venv\Scripts\python -m replay.rejeu <run_id>` (`--verifier` : bilan identique ?) |
 | Pont FastAPI | `.venv\Scripts\python -m bridge` (puis `python -m bridge.client`) ; référence `docs/pont.md` |
-| Scène Godot | `<GODOT_BIN> --path godot` (direct) ou `-- --rejeu <run_id> --vitesse 2` ; test : `pytest -m godot` |
+| Scène Godot | `<GODOT_BIN> --path godot` (direct) ou `-- --rejeu <run_id> --vitesse 2` (`--vue suivi\|interactions`, `--plan-proche`) ; test : `pytest -m godot` |
 | Lancer depuis la scène | pont + scène : interface de paramétrage (« Nouvelle simulation », `-- --parametrage`) ; agents, taille et plan de la ville |
 | Évaluation du RAG | `.venv\Scripts\python -m rag.evaluation --modeles bge-m3` ; `--annoter <run_id>` ; `--noter <csv>` |
 | Ce que le modèle a vu | `.venv\Scripts\python -m rag.analyse <run_id> ...` (souvenirs et passages restés dans le prompt) |
@@ -346,6 +346,26 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
 - Version du monde (`VERSION_MONDE` dans `sim/run.py`, `monde_simulation` du manifeste) : à changer
   quand une règle change la dynamique. Les anciens runs restent rejouables mais sont exclus des
   campagnes ; `replay.comparaison` et `indicators.rapport` signalent un mélange de versions.
+
+## Visualisation : ville vivante et modes d'observation (1er déc.)
+
+- Référence : atlas et cahier des spécifications visuelles dans `docs/visuel/` ; bilan et
+  correspondance exigence par exigence dans `docs/visuel/rapport-visualisation.md`.
+- Toujours de la représentation : aucune de ces fonctions ne change la simulation ni `monde.plan`.
+  Ce que la scène calcule elle-même est dit dans la légende (trajets par les rues).
+- Déplacements (`rues.gd`) : graphe des routes du plan et de la promenade, plus court chemin (A*) ;
+  la simulation ne connaît qu'un lieu par jour. Sans ville, ligne droite.
+- Deux codes visuels jamais mélangés (§7) : déplacement au sol (ruban cyan, tirets bleus pour
+  l'historique, anneau de destination), transmission en l'air (arc doré, onde), seulement quand un
+  `agent.message` existe. Vue réseau : liens entre agents qui se sont parlé (message direct, ou parole
+  dite dans un lieu, remise aux présents) ; le graphe social n'est pas publié. Tout est sur la couche `traces.gd`, séparée du décor et des habitants.
+- Modes (`monde.definir_vue`) : `global`, `suivi` (caméra sur l'agent sélectionné), `interactions`
+  (regroupements d'au moins 3 présents, sans trajets) ; « Quartier suivant » d'après
+  `ville.quartiers`. Changer de mode n'interrompt pas le run.
+- Couleurs : sens (`Decor.COULEURS_SENS`, banal en orange depuis le 1er déc.), type de lieu
+  (`Decor.COULEURS_TYPE`), tracés (`Traces.COULEUR_*`) ; la légende les reprend.
+- Le pont donne `duree_jours` (manifeste) pour le bandeau « Jour n / durée ».
+- `configs/demo-visuel.yaml` : 60 agents, plan hippodamien (format recommandé §4.1), 30 jours.
 
 ## Décisions encore ouvertes
 

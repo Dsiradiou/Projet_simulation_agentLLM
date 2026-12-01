@@ -1,0 +1,11 @@
+# Démonstration de la visualisation (1er déc., spécifications visuelles dans docs/visuel/) : la
+# population de dev.yaml (60 agents, mêmes proportions que default.yaml) dans une ville au plan
+# hippodamien, le format recommandé pour la première version du rendu (§4.1), sur 30 jours pour
+# un run court. Les autres plans restent disponibles (interface de paramétrage, default.yaml).
+herite_de: dev.yaml
+
+simulation:
+  duree_jours: 30
+
+ville:
+  plan: hippodamien
