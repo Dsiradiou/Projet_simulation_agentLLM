@@ -351,9 +351,12 @@ func _transmettre(h: Habitant, p: Dictionary) -> void:
 	## destinataire d'un message direct, vers l'écran des réseaux pour une publication, onde au sol
 	## pour une parole dite dans un lieu. En suivi, seulement celles de l'agent suivi.
 	var destinataires: Array = p.get("destinataires", [])
-	for autre in destinataires:
-		traces.lien(h.agent_id, str(autre))
-	if traces.afficher_reseau and destinataires.size() > 0:
+	var entendus: Array = destinataires.map(func(a): return str(a))
+	if p["canal"] == "zone":  # une parole dans un lieu est remise à ceux qui y sont
+		entendus = habitants.keys().filter(func(a): return a != h.agent_id and habitants[a].zone == h.zone)
+	for autre in entendus:
+		traces.lien(h.agent_id, autre)
+	if traces.afficher_reseau and entendus.size() > 0:
 		traces.reseau(_position_de)
 	if not _transmissions or (vue == "suivi" and _selection and _selection != h and not destinataires.has(_selection.agent_id)):
 		return
@@ -568,9 +571,8 @@ func _selectionner(h: Habitant) -> void:
 	_selection = h
 	_fiche_serveur = {}
 	h.selectionner(true)
-	if vue == "suivi":
-		traces.focus = h.agent_id
-		traces.rafraichir_visibilite()
+	if vue == "suivi":  # suivi demandé avant le choix de l'agent, ou changement d'agent suivi
+		definir_vue.call_deferred("suivi")
 	_historique_a_refaire = true
 	_afficher_fiche()
 	if pont.rejeu == "":
@@ -600,7 +602,7 @@ func _afficher_fiche() -> void:
 		vers = " vers %s (depuis %s)" % [decor.nom_lieu(h.destination), decor.nom_lieu(h.depuis)]
 	elif h.depuis != "":
 		vers = " · venu de %s" % decor.nom_lieu(h.depuis)
-	lignes.append("Quartier : %s · %s%s" % [decor.nom_lieu(h.quartier) if h.quartier != "" else "—", etats.get(h.etat, h.etat), vers])
+	lignes.append("Quartier : %s · %s%s" % [decor.nom_lieu(h.quartier) if h.quartier != "" else "pas encore vu chez lui", etats.get(h.etat, h.etat), vers])
 	if h.parcours.size() > 0:
 		lignes.append("[i]%d trajet%s gardé%s pour l'historique[/i]" % [h.parcours.size(), "s" if h.parcours.size() > 1 else "", "s" if h.parcours.size() > 1 else ""])
 	if etat.get("seuil", "") != "":

@@ -471,7 +471,7 @@ func _panneau_legende(couleurs: Dictionary) -> void:
 	col.add_child(_entree(Picto.new("anneau", Traces.COULEUR_TRAJET), "Destination"))
 	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_TRANSMISSION), "Message transmis"))
 	col.add_child(_entree(Picto.new("anneau", Traces.COULEUR_REGROUPEMENT), "Regroupement (3 et plus)"))
-	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_RESEAU), "Lien (messages directs)"))
+	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_RESEAU), "Lien (se sont parlé)"))
 	var note := _label("Les trajets suivent les rues : la simulation\nne donne que le lieu de chaque jour.", 11)
 	note.modulate = Color(1, 1, 1, 0.65)
 	col.add_child(note)

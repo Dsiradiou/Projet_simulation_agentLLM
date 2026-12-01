@@ -9,7 +9,8 @@
 #   destinataire (message direct) ou à l'écran des réseaux (publication), onde au sol pour une
 #   parole dite dans un lieu. Uniquement quand un `agent.message` existe.
 # S'y ajoutent les regroupements (anneau violet et compteur autour d'un lieu fréquenté) et la vue
-# réseau (liens des messages directs réellement échangés depuis le début du run).
+# réseau : liens entre agents qui se sont réellement parlé depuis le début du run (message direct,
+# ou parole dite dans un lieu, remise à ceux qui s'y trouvaient).
 class_name Traces
 extends Node3D
 
@@ -236,13 +237,13 @@ func nombre_regroupements() -> int:
 
 
 func lien(a: String, b: String) -> void:
-	## Un message direct de plus entre a et b (vue réseau).
+	## Un message de plus entre a et b (vue réseau) : direct, ou parole entendue dans un lieu.
 	var cle := "%s|%s" % ([a, b] if a < b else [b, a])
 	liens[cle] = int(liens.get(cle, 0)) + 1
 
 
 func reseau(position_de: Callable) -> void:
-	## Liens des messages directs échangés : arcs orange, plus épais quand ils sont répétés.
+	## Liens des messages échangés : arcs orange, plus épais quand ils sont répétés.
 	if _reseau:
 		_reseau.queue_free()
 		_reseau = null
@@ -262,13 +263,13 @@ func reseau(position_de: Callable) -> void:
 		for k in 17:
 			var t := k / 16.0
 			points.append(a.lerp(b, t) + Vector3(0, 1.5 + 4.0 * hauteur * t * (1.0 - t), 0))
-		_tube_dans(st, points, 0.06 + 0.04 * mini(int(liens[cle]), 5))
+		_tube_dans(st, points, 0.14 + 0.06 * mini(int(liens[cle]), 5))
 		vide = false
 	if vide:
 		return
 	_reseau = MeshInstance3D.new()
 	_reseau.mesh = st.commit()
-	_reseau.material_override = _materiau(Color(COULEUR_RESEAU, 0.8), 1.5)
+	_reseau.material_override = _materiau(COULEUR_RESEAU, 2.2)
 	add_child(_reseau)
 
 

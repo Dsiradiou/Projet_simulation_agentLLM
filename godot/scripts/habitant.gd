@@ -53,6 +53,7 @@ var _marqueur: MeshInstance3D
 var _anneau_porteur: MeshInstance3D
 var _materiau_de: Callable
 var _pulsation: Tween
+var _forme: CollisionShape3D  # zone cliquable : grandit avec le marqueur, vue de loin
 
 
 func configurer(id: String, materiau_de: Callable) -> void:
@@ -139,6 +140,7 @@ func configurer(id: String, materiau_de: Callable) -> void:
 	cap.height = 2.0
 	forme.shape = cap
 	forme.position.y = 1.0
+	_forme = forme
 	aire.add_child(forme)
 	aire.input_event.connect(_sur_entree)
 	add_child(aire)
@@ -167,10 +169,17 @@ func definir_porteur(valeur: bool) -> void:
 func regler_vue(distance: float, echelle: float) -> void:
 	## Vu de loin : marqueur au-dessus de la tête, grossi avec le recul de la caméra.
 	_marqueur.visible = distance > DISTANCE_MARQUEUR
+	var cap := _forme.shape as CapsuleShape3D
 	if _marqueur.visible:
 		_marqueur.scale = Vector3.ONE * echelle
 		_marqueur.position.y = 2.2 + echelle * 0.6
 		_anneau_porteur.rotation_degrees.x = 90
+		cap.radius = 0.55 * echelle  # on clique sur le marqueur comme sur le personnage
+		cap.height = maxf(2.0 * cap.radius, _marqueur.position.y + echelle * 0.6)
+	else:
+		cap.radius = 0.55
+		cap.height = 2.0
+	_forme.position.y = cap.height / 2.0
 
 
 func marqueur_visible() -> bool:

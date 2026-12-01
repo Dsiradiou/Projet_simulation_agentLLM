@@ -184,6 +184,7 @@ func _initialize() -> void:
 	verifier(monde.traces.transmissions == avant + 1 and monde.traces.liens.get("sceptique_02|sceptique_03") == 1, "un message direct trace un arc et un lien")
 	monde._sur_message({"type": "agent.message", "source_agent_id": "sceptique_04", "payload": {"canal": "zone", "contenu": "Elle sent bon.", "destinataires": []}})
 	verifier(monde.traces.transmissions == avant + 2, "une parole dans un lieu fait une onde")
+	verifier(monde.traces.liens.get("sceptique_03|sceptique_04") == 1 and monde.traces.liens.get("sceptique_02|sceptique_04") == 1, "et relie l'orateur à ceux qui sont dans le lieu")
 	monde.regler("reseau", true)
 	verifier(monde.traces.reseau_visible(), "la vue réseau montre les liens échangés")
 	monde.regler("reseau", false)
