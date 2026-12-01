@@ -6,14 +6,23 @@
 # et l'interface de paramétrage (« Nouvelle simulation », ouverte au démarrage si aucun run ne
 # tourne) lance un run à travers le pont (étape 15 bis).
 #
+# Observation (1er déc., spécifications visuelles, `docs/visuel/`) : trois modes de vue (globale,
+# suivi d'un agent, interactions), visite des quartiers, vue réseau ; les habitants marchent par les
+# rues (`rues.gd`), leurs trajets, destinations, parcours passés, messages et regroupements sont
+# dessinés sur une couche à part (`traces.gd`) ; mini-carte, légende et réglages d'affichage dans
+# l'interface. Rien de tout cela ne change la simulation : la scène dessine ce qu'elle reçoit.
+#
 # Options (après `--`) : --pont http://127.0.0.1:8000  --rejeu <run_id>  --vitesse 2
 #   --parametrage (ouvre l'interface de paramétrage dès le démarrage)
+#   --vue global|suivi|interactions  --plan-proche (caméra rapprochée au démarrage)
 #   et, pour les vérifications automatiques : --capture fichier.png --apres 8 --inspecter <agent_id>
 extends Node3D
 
 const NOMS_METEO := {"ensoleille": "ensoleillé", "nuageux": "nuageux", "pluie": "pluie", "canicule": "canicule"}
 
 var decor: Decor
+var traces: Traces
+var rues := Rues.new()
 var pont: Pont
 var ui: Interface
 var menu: Parametrage
@@ -35,6 +44,18 @@ var _inspecter := ""
 var _menu_au_demarrage := true  # ouvert au premier instantané si aucun run ne tourne
 var _suivi_lancement: Timer
 var _etat_lancement := ""
+var vue := "global"  # global, suivi, interactions (spécifications visuelles §6)
+var _duree_jours := 0  # durée du run, quand le pont la donne
+var _conditions := ""
+var _periode := 3  # jours d'historique montrés (0 : tous les parcours gardés)
+var _densite := "detaillee"
+var _bulles := true
+var _transmissions := true
+var _quartier := -1  # quartier visité avec « Quartier suivant »
+var _historique_a_refaire := false
+var _carte_attente := 0.0
+var _vue_demandee := ""
+var _plan_proche := false
 
 var _camera: Camera3D
 const DISTANCE_MAX := 300.0  # recul de la caméra : toute une grande ville (10 nov.)
@@ -49,6 +70,8 @@ func _ready() -> void:
 	decor = Decor.new()
 	add_child(decor)
 	decor.construire()
+	traces = Traces.new()
+	add_child(traces)
 	_preparer_places()
 	_camera = Camera3D.new()
 	_camera.fov = 40.0
@@ -66,6 +89,18 @@ func _ready() -> void:
 	ui.rejeu_demande.connect(func(run_id, vitesse): pont.rejouer(run_id, vitesse))
 	ui.direct_demande.connect(func(): pont.passer_en_direct())
 	ui.fiche_fermee.connect(_deselectionner)
+	ui.vue_demandee.connect(definir_vue)
+	ui.quartier_demande.connect(quartier_suivant)
+	ui.suivi_demande.connect(func(): definir_vue("global" if vue == "suivi" else "suivi"))
+	ui.reglage.connect(regler)
+	ui.minicarte.decor = decor
+	ui.minicarte.habitants = habitants
+	ui.minicarte.aller_a.connect(func(p: Vector2):
+		if vue == "suivi":
+			definir_vue("global", false)
+		_cible = Vector3(p.x, 0, p.y)
+		_placer_camera())
+	ui.minicarte.recadrer.call_deferred()
 
 	menu = Parametrage.new()
 	add_child(menu)
@@ -92,6 +127,8 @@ func _ready() -> void:
 		_menu_au_demarrage = false
 		_ouvrir_parametrage()
 	_rafraichir()
+	if _vue_demandee != "":
+		definir_vue.call_deferred(_vue_demandee)
 	if _capture != "":
 		_capturer()
 
@@ -112,12 +149,17 @@ func _lire_options() -> void:
 				_apres = float(args[i + 1])
 			"--inspecter":
 				_inspecter = args[i + 1]
+			"--vue":
+				_vue_demandee = args[i + 1]
+	_plan_proche = args.has("--plan-proche")
 
 
 func _capturer() -> void:
 	await get_tree().create_timer(_apres).timeout
 	if _inspecter != "" and habitants.has(_inspecter):
 		_selectionner(habitants[_inspecter])
+		if _vue_demandee == "suivi":
+			definir_vue("suivi")
 		await get_tree().create_timer(1.5).timeout
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(_capture)
@@ -136,11 +178,13 @@ func _sur_message(d: Dictionary) -> void:
 			_instantane(d)
 		"pont.nouveau_run":
 			_vider()
+			_duree_jours = int(d.get("duree_jours", 0))
 			_mode = "en direct"
 			ui.ajouter_au_fil("[b]Nouveau run[/b] %s" % d.get("run_id", ""))
 		"pont.rejeu":
 			_vider()
 			_reconstruire([])  # un run sans plan a les sept zones d'origine
+			_duree_jours = int(d.get("duree_jours", 0))
 			_mode = "rejeu de %s" % d.get("run_id", "")
 			ui.mode_rejeu(true)
 			ui.ajouter_au_fil("[b]Rejeu[/b] de %s (%d événements, aucun appel LLM)" % [d.get("run_id", ""), d.get("evenements", 0)])
@@ -161,12 +205,13 @@ func _sur_message(d: Dictionary) -> void:
 			ui.ajouter_au_fil("[color=#9fb3c8]— Jour %d —[/color]" % _jour)
 		"horloge.fin_jour":
 			decor.vider_jauges()  # les zones vides n'ont pas de nouvelle valeur
+			_historique_a_refaire = true
 		"indicateur.valeur":
 			_indicateur(d, p)
 		"monde.meteo":
 			_afficher_meteo(p)
 		"agent.decision":
-			_decision(qui, d.get("zone"), p)
+			_decision(qui, d.get("zone"), p, _quand(d))
 		"agent.deplacement":
 			_installer(qui, p["vers"], false)
 		"agent.notoriete":  # découverte, oubli, redécouverte (étape 16)
@@ -181,14 +226,14 @@ func _sur_message(d: Dictionary) -> void:
 		"monde.stock":
 			decor.afficher_stock(d.get("zone", ""), int(p["quantite"]))
 		"agent.message":
-			_message(qui, p)
+			_message(qui, p, _quand(d))
 		"monde.perturbation":
 			if p["nature"] == "orage":  # le bulletin de pluie du jour suit la perturbation
 				_orage_du_jour = true
 			var zone = d.get("zone")
 			for z in decor.lieux_concernes(zone if zone else ""):
 				decor.signaler_zone(z, Color("ff5a3c"), 8.0)
-			ui.ajouter_au_fil("[color=#ff9e80][b]Perturbation[/b] %s%s : %s[/color]" % [p["nature"], " (%s)" % decor.nom_lieu(zone) if zone else "", p["description"]])
+			ui.ajouter_au_fil("%s[color=#ff9e80][b]Perturbation[/b] %s%s : %s[/color]" % [_quand(d), p["nature"], " (%s)" % decor.nom_lieu(zone) if zone else "", p["description"]])
 		"controle.injection":
 			ui.ajouter_au_fil("[color=#ffd180]Injection demandée : %s[/color]" % p["description"])
 		"controle.commande":
@@ -198,8 +243,17 @@ func _sur_message(d: Dictionary) -> void:
 			var agent = p.get("agent_id")
 			if agent and habitants.has(agent):
 				habitants[agent].parler("⚠ %s" % p["nature"], Color("ff8a80"), 3.0)
-			ui.ajouter_au_fil("[color=#ff8a80]Incident %s %s[/color]" % [p["nature"], agent if agent else ""])
+			ui.ajouter_au_fil("%s[color=#ff8a80]Incident %s %s[/color]" % [_quand(d), p["nature"], agent if agent else ""])
 	_rafraichir()
+
+
+func _quand(d: Dictionary) -> String:
+	## Heure simulée de l'événement (J3 08:30), en tête des lignes du journal (C3 : c'est le temps
+	## simulé qui est montré, jamais l'heure réelle de réception).
+	if not d.has("sim_time_occurred"):
+		return ""
+	var m := int(d["sim_time_occurred"])
+	return "[color=#8fa6c4]J%d %02d:%02d[/color]  " % [m / 1440 + 1, (m % 1440) / 60, m % 60]
 
 
 func _instantane(d: Dictionary) -> void:
@@ -208,6 +262,7 @@ func _instantane(d: Dictionary) -> void:
 	_mode = "en direct"
 	ui.mode_rejeu(false)
 	var run = d.get("run")
+	_duree_jours = int(d.get("duree_jours", 0))
 	if _menu_au_demarrage:
 		_menu_au_demarrage = false
 		if run == null or not str(run.get("statut", "")) in ["en_cours", "pause"]:
@@ -230,11 +285,12 @@ func _instantane(d: Dictionary) -> void:
 
 func _afficher_meteo(m: Dictionary) -> void:
 	decor.appliquer_meteo(m["conditions"], _orage_du_jour)
+	_conditions = "orage" if decor.effets.etat == "orage" else str(m["conditions"])
 	var nom: String = "orage" if decor.effets.etat == "orage" else NOMS_METEO.get(m["conditions"], m["conditions"])
-	_meteo = "%s, %d °C, UV %d" % [nom, round(m["temperature_c"]), m["indice_uv"]]
+	_meteo = "%d °C · %s · UV %d" % [round(m["temperature_c"]), nom, m["indice_uv"]]
 
 
-func _decision(agent_id: String, zone, p: Dictionary) -> void:
+func _decision(agent_id: String, zone, p: Dictionary, quand := "") -> void:
 	var h := _habitant(agent_id, zone if zone else "domicile")
 	if p.get("palier"):
 		h.palier = p["palier"]
@@ -249,7 +305,7 @@ func _decision(agent_id: String, zone, p: Dictionary) -> void:
 	h.definir_porteur(p["porteur"])
 	h.reagir(p["action"])
 	if avant != "" and avant != p["sens"]:
-		ui.ajouter_au_fil("%s : %s → [color=#%s]%s[/color]" % [agent_id, avant, Decor.COULEURS_SENS[p["sens"]].to_html(false), p["sens"]])
+		ui.ajouter_au_fil("%s%s : %s → [color=#%s]%s[/color]" % [quand, agent_id, avant, Decor.COULEURS_SENS[p["sens"]].to_html(false), p["sens"]])
 	if p["moteur"] == "repli":
 		h.parler("(repli sur règle)", Color("ffcc80"), 3.0)
 	if h == _selection:
@@ -272,7 +328,7 @@ func _indicateur(d: Dictionary, p: Dictionary) -> void:
 		decor.afficher_jauge(str(groupe).trim_prefix("zone:"), p.get("repartition", {}), float(p["valeur"]))
 
 
-func _message(agent_id: String, p: Dictionary) -> void:
+func _message(agent_id: String, p: Dictionary, quand := "") -> void:
 	_messages_jour += 1
 	if not habitants.has(agent_id):
 		return
@@ -281,11 +337,41 @@ func _message(agent_id: String, p: Dictionary) -> void:
 	if h.messages.size() > 10:
 		h.messages.resize(10)
 	var couleurs := {"zone": Color("ffffff"), "direct": Color("b3e5fc"), "reseaux": Color("c5cae9")}
-	h.parler(p["contenu"], couleurs.get(p["canal"], Color.WHITE))
+	if _bulles:
+		h.parler(p["contenu"], couleurs.get(p["canal"], Color.WHITE))
 	if p["canal"] == "reseaux":
 		decor.afficher_publication(agent_id, p["contenu"])
+	_transmettre(h, p)
 	var vers := " → %s" % ", ".join(p.get("destinataires", [])) if p["canal"] == "direct" else ""
-	ui.ajouter_au_fil("[i]%s[/i] [%s%s] « %s »" % [agent_id, p["canal"], vers, p["contenu"].left(90)])
+	ui.ajouter_au_fil("%s[i]%s[/i] [%s%s] « %s »" % [quand, agent_id, p["canal"], vers, p["contenu"].left(90)])
+
+
+func _transmettre(h: Habitant, p: Dictionary) -> void:
+	## Transmission d'information (§7), seulement pour un message réellement émis : arc vers chaque
+	## destinataire d'un message direct, vers l'écran des réseaux pour une publication, onde au sol
+	## pour une parole dite dans un lieu. En suivi, seulement celles de l'agent suivi.
+	var destinataires: Array = p.get("destinataires", [])
+	for autre in destinataires:
+		traces.lien(h.agent_id, str(autre))
+	if traces.afficher_reseau and destinataires.size() > 0:
+		traces.reseau(_position_de)
+	if not _transmissions or (vue == "suivi" and _selection and _selection != h and not destinataires.has(_selection.agent_id)):
+		return
+	match p["canal"]:
+		"direct":
+			for autre in destinataires:
+				if habitants.has(autre):
+					traces.transmission(h.position, habitants[autre].position)
+		"reseaux":
+			var ecran = decor.position_ecran()
+			if ecran != null:
+				traces.transmission(h.position, ecran)
+		_:
+			traces.onde(h.position)
+
+
+func _position_de(agent_id: String):
+	return habitants[agent_id].position if habitants.has(agent_id) else null
 
 
 # --- habitants et emplacements ------------------------------------------------------------------
@@ -298,9 +384,18 @@ func _habitant(agent_id: String, zone: String) -> Habitant:
 	add_child(h)
 	h.configurer(agent_id, decor.materiau)
 	h.clique.connect(_selectionner)
+	h.arrive.connect(_arrivee)
 	habitants[agent_id] = h
 	_installer(agent_id, zone, true)
+	h.regler_vue(_distance, _echelle_marqueur())
 	return h
+
+
+func _arrivee(h: Habitant) -> void:
+	traces.arrivee(h.agent_id)
+	if h == _selection:
+		_historique_a_refaire = true
+		_afficher_fiche()
 
 
 func _installer(agent_id: String, zone: String, instantane: bool) -> void:
@@ -324,8 +419,38 @@ func _installer(agent_id: String, zone: String, instantane: bool) -> void:
 		_place_de.erase(agent_id)
 		cible += Vector3(randf_range(-2, 2), 0, randf_range(-2, 2))
 	var h: Habitant = habitants[agent_id]
+	var avant := h.zone
 	h.zone = zone
-	h.aller_vers(cible, instantane)
+	if zone.begins_with("domicile") and h.quartier == "":
+		h.quartier = zone  # le premier quartier où on le voit : chez lui
+	if instantane or avant == "":
+		h.suivre_chemin(PackedVector3Array([cible]), true)
+		h.destination = zone
+		return
+	var chemin := _chemin(h.position, cible)
+	h.noter_parcours(_jour, avant, zone, chemin)
+	h.suivre_chemin(chemin, false, _duree_marche())
+	traces.trajet(agent_id, chemin)
+	if h == _selection:
+		_afficher_fiche()
+
+
+func _chemin(depart: Vector3, arrivee: Vector3) -> PackedVector3Array:
+	## Trajet par les rues dans une ville (calculé par la scène, `rues.gd`), en ligne droite sinon.
+	var points := rues.chemin(Vector2(depart.x, depart.z), Vector2(arrivee.x, arrivee.z))
+	var chemin := PackedVector3Array()
+	for k in points.size():
+		chemin.append(Vector3(points[k].x, 0.0, points[k].y))
+	chemin[0] = depart
+	chemin[chemin.size() - 1] = arrivee
+	return chemin
+
+
+func _duree_marche() -> float:
+	## Durée maximale d'une marche : en rejeu, elle tient dans la durée d'un jour affiché.
+	if pont.rejeu != "":
+		return clampf(0.85 / pont.vitesse, 0.4, 8.0) if pont.vitesse > 0.0 else 0.4
+	return 8.0
 
 
 func _preparer_places() -> void:
@@ -347,10 +472,14 @@ func _reconstruire(liste: Array, geographie: Dictionary = {}) -> void:
 	if voulus == decor.lieux and geographie == decor.ville:
 		return
 	decor.construire(voulus, geographie)
+	rues.construire(decor.segments_rues())
+	traces.vider()
 	_preparer_places()
 	for agent_id in habitants:
 		_installer(agent_id, habitants[agent_id].zone, true)
 	ui.definir_zones(_zones_d_injection())
+	ui.minicarte.recadrer()
+	_quartier = -1
 	_cadrer()
 
 
@@ -379,7 +508,9 @@ func _cadrer() -> void:
 	else:
 		var b := decor.bornes()
 		_cible = Vector3(b.get_center().x, 0, b.get_center().y)
-		_distance = clampf(maxf(b.size.x, b.size.y * 1.6) * 1.05, 58.0, DISTANCE_MAX)
+		_distance = clampf(maxf(b.size.x, b.size.y * 1.6) * 0.95, 58.0, DISTANCE_MAX)
+		if _plan_proche:
+			_distance = minf(_distance, 110.0)
 	_placer_camera()
 
 
@@ -392,6 +523,9 @@ func _vider() -> void:
 		for place in _places[zone]:
 			place[1] = ""
 	_selection = null
+	traces.vider()
+	if vue == "suivi":
+		definir_vue("global", false)
 	_incidents = 0
 	_messages_jour = 0
 	_mesures = {}
@@ -408,7 +542,21 @@ func _rafraichir() -> void:
 			comptes[h.sens] = comptes.get(h.sens, 0) + 1
 		porteurs += int(h.porteur)
 	ui.afficher_indicateurs(comptes, porteurs, habitants.size(), _messages_jour, _incidents, _mesures)
-	ui.afficher_etat(_jour, _meteo, _mode)
+	ui.afficher_etat(_jour, _meteo, _mode, _duree_jours, _conditions)
+	if traces.afficher_regroupements:
+		traces.regroupements(presents(), decor.aires, decor.nom_lieu)
+
+
+func presents() -> Dictionary:
+	## Lieu -> [nombre d'habitants présents, {sens: nombre}] (regroupements, §5 et §6).
+	var r := {}
+	for h in habitants.values():
+		if not r.has(h.zone):
+			r[h.zone] = [0, {}]
+		r[h.zone][0] += 1
+		if h.sens != "":
+			r[h.zone][1][h.sens] = int(r[h.zone][1].get(h.sens, 0)) + 1
+	return r
 
 
 # --- inspection (D2) ----------------------------------------------------------------------------
@@ -420,6 +568,10 @@ func _selectionner(h: Habitant) -> void:
 	_selection = h
 	_fiche_serveur = {}
 	h.selectionner(true)
+	if vue == "suivi":
+		traces.focus = h.agent_id
+		traces.rafraichir_visibilite()
+	_historique_a_refaire = true
 	_afficher_fiche()
 	if pont.rejeu == "":
 		pont.obtenir("/agents/%s" % h.agent_id)
@@ -429,6 +581,9 @@ func _deselectionner() -> void:
 	if _selection:
 		_selection.selectionner(false)
 	_selection = null
+	_historique_a_refaire = true
+	if vue == "suivi":
+		definir_vue("global", false)
 
 
 func _afficher_fiche() -> void:
@@ -439,6 +594,15 @@ func _afficher_fiche() -> void:
 	lignes.append("[b]%s[/b]   %s · palier %s" % [h.agent_id, etat.get("role", h.role), palier])
 	var couleur := (Decor.COULEURS_SENS[h.sens] as Color).to_html(false) if h.sens != "" else "ffffff"
 	lignes.append("Zone : %s · Sens : [color=#%s]%s[/color] · %s" % [decor.nom_lieu(h.zone), couleur, h.sens if h.sens != "" else "—", "porteur" if h.porteur else "non porteur"])
+	var etats := {"immobile": "immobile", "en_marche": "[color=#3fe0ff]en marche[/color]", "arrive": "arrivé"}
+	var vers := ""
+	if h.etat == "en_marche" and h.destination != "":
+		vers = " vers %s (depuis %s)" % [decor.nom_lieu(h.destination), decor.nom_lieu(h.depuis)]
+	elif h.depuis != "":
+		vers = " · venu de %s" % decor.nom_lieu(h.depuis)
+	lignes.append("Quartier : %s · %s%s" % [decor.nom_lieu(h.quartier) if h.quartier != "" else "—", etats.get(h.etat, h.etat), vers])
+	if h.parcours.size() > 0:
+		lignes.append("[i]%d trajet%s gardé%s pour l'historique[/i]" % [h.parcours.size(), "s" if h.parcours.size() > 1 else "", "s" if h.parcours.size() > 1 else ""])
 	if etat.get("seuil", "") != "":
 		lignes.append("Seuil d'adoption : %d %%" % round(float(etat["seuil"]) * 100))
 	if etat.has("regle"):
@@ -496,7 +660,7 @@ func _afficher_fiche() -> void:
 		lignes.append("\n[b]Décisions précédentes[/b]")
 		for d in h.decisions.slice(1, 6):
 			lignes.append("· J%d %s · %s" % [d["jour"], d["sens"], d["action"]])
-	ui.afficher_fiche("\n".join(lignes))
+	ui.afficher_fiche("\n".join(lignes), vue == "suivi")
 
 
 # --- requêtes et réponses du pont ---------------------------------------------------------------
@@ -593,6 +757,147 @@ func _placer_camera() -> void:
 	_camera.position = _cible + direction * _distance
 	_camera.look_at(_cible)
 	decor.suivre(_cible)
+	var echelle := _echelle_marqueur()
+	for h in habitants.values():
+		h.regler_vue(_distance, echelle)
+	_carte_attente = 0.0
+
+
+func _echelle_marqueur() -> float:
+	## Taille du marqueur de loin : il grossit avec le recul, pour rester visible en vue globale.
+	return clampf(_distance / 90.0, 0.8, 3.2)
+
+
+func champ_au_sol() -> PackedVector2Array:
+	## Coins du sol vu par la caméra (x, z), pour la mini-carte.
+	var r := PackedVector2Array()
+	var taille := get_viewport().get_visible_rect().size
+	for coin in [Vector2(0, 0), Vector2(taille.x, 0), Vector2(taille.x, taille.y), Vector2(0, taille.y)]:
+		var o := _camera.project_ray_origin(coin)
+		var n := _camera.project_ray_normal(coin)
+		var t := -o.y / n.y if n.y < -0.01 else 900.0
+		t = minf(t, 900.0)
+		var p := o + n * t
+		r.append(Vector2(p.x, p.z))
+	return r
+
+
+# --- modes d'observation (spécifications visuelles §6) ------------------------------------------
+
+
+func definir_vue(nouvelle: String, recadrer := true) -> void:
+	## Vue globale (toute la ville), suivi d'un agent (la caméra le suit, son historique est
+	## montré), interactions (regroupements et messages). Changer de vue n'interrompt pas le run.
+	if nouvelle == "suivi" and _selection == null:
+		vue = "suivi"
+		ui.afficher_mode("suivi", "Cliquez sur un agent : la caméra le suivra.")
+		return
+	vue = nouvelle
+	traces.vue = vue
+	traces.focus = _selection.agent_id if _selection and vue == "suivi" else ""
+	ui.afficher_mode(vue)
+	match vue:
+		"global":
+			traces.afficher_regroupements = ui.case("regroupements")
+			if recadrer:
+				_cadrer()
+		"suivi":
+			traces.afficher_regroupements = ui.case("regroupements")
+			_distance = 34.0
+			_tangage = -0.85
+			_cible = _selection.position
+			_placer_camera()
+		"interactions":
+			traces.afficher_regroupements = true
+			ui.cocher("regroupements", true)
+			if recadrer and _distance > 150.0:
+				_distance = 150.0
+				_placer_camera()
+	traces.rafraichir_visibilite()
+	_historique_a_refaire = true
+	if _selection:
+		_afficher_fiche()
+	_rafraichir()
+
+
+func quartier_suivant() -> void:
+	## Vue quartier : la caméra passe d'un quartier au suivant, et les lieux que fréquentent ses
+	## habitants s'allument un instant (d'après `ville.quartiers` du plan).
+	var quartiers: Array = decor.lieux.filter(func(l): return Decor.type_de(l) == "domicile")
+	if quartiers.is_empty():
+		return
+	_quartier = (_quartier + 1) % quartiers.size()
+	var q: String = quartiers[_quartier]
+	if vue == "suivi":
+		definir_vue("global", false)
+	_cible = decor.centre_zone(q)
+	_distance = 75.0
+	_placer_camera()
+	var frequentes: Dictionary = decor.ville.get("quartiers", {}).get(q, {})
+	decor.signaler_zone(q, Color("3fa9f5"), 5.0)
+	for l in frequentes.values():
+		decor.signaler_zone(str(l), Color("3fa9f5"), 5.0)
+	var noms: Array = frequentes.values().map(func(l): return decor.nom_lieu(str(l)))
+	ui.afficher_mode(vue, "%s : ses habitants fréquentent %s." % [decor.nom_lieu(q), ", ".join(noms)] if noms.size() > 0 else decor.nom_lieu(q))
+
+
+func regler(nom: String, valeur) -> void:
+	## Réglages d'affichage (§12) ; aucun ne touche à la simulation.
+	match nom:
+		"trajets":
+			traces.afficher_trajets = valeur
+		"destinations":
+			traces.afficher_destinations = valeur
+		"historique":
+			traces.afficher_historique = valeur
+			_historique_a_refaire = true
+		"periode":
+			_periode = int(valeur)
+			_historique_a_refaire = true
+		"regroupements":
+			traces.afficher_regroupements = valeur
+			_rafraichir()
+		"transmissions":
+			_transmissions = valeur
+		"bulles":
+			_bulles = valeur
+		"reseau":
+			traces.afficher_reseau = valeur
+			traces.reseau(_position_de)
+		"densite":
+			_densite = str(valeur)
+			var detaillee := _densite == "detaillee"
+			_bulles = detaillee and ui.case("bulles")
+			ui.cocher("bulles", _bulles)
+			for j in decor._jauges.values():
+				j[0].visible = detaillee
+				j[2].visible = detaillee
+			for l in decor._stocks.values():
+				l.visible = detaillee
+	traces.rafraichir_visibilite()
+
+
+func _refaire_historique() -> void:
+	## Parcours passés : ceux de l'agent sélectionné (toujours en suivi), ou de tous les agents
+	## quand l'historique est coché, sur la période choisie (au plus 3 jours pour tous : lisible).
+	_historique_a_refaire = false
+	var lignes: Array = []
+	var montrer_tous := traces.afficher_historique and _selection == null
+	var depuis_jour := _jour - (_periode if _periode > 0 else 100000) + 1
+	if montrer_tous:
+		depuis_jour = maxi(depuis_jour, _jour - 2)
+		for h in habitants.values():
+			for c in h.parcours:
+				if int(c["jour"]) >= depuis_jour:
+					lignes.append(c["points"])
+	elif _selection and (traces.afficher_historique or vue == "suivi"):
+		for c in _selection.parcours:
+			if int(c["jour"]) >= depuis_jour:
+				lignes.append(c["points"])
+	var avant := traces.afficher_historique
+	traces.afficher_historique = true
+	traces.historique(lignes)
+	traces.afficher_historique = avant
 
 
 func _unhandled_input(evenement: InputEvent) -> void:
@@ -612,6 +917,18 @@ func _unhandled_input(evenement: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if vue == "suivi" and _selection and is_instance_valid(_selection):
+		var vers := _selection.position
+		if _cible.distance_to(vers) > 0.05:
+			_cible = _cible.lerp(vers, clampf(delta * 4.0, 0.0, 1.0))
+			_placer_camera()
+	if _historique_a_refaire:
+		_refaire_historique()
+	_carte_attente -= delta
+	if _carte_attente <= 0.0:
+		_carte_attente = 0.2
+		ui.minicarte.champ = champ_au_sol()
+		ui.minicarte.queue_redraw()
 	var dir := Vector3.ZERO
 	if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_Q):
 		dir.x -= 1
@@ -622,5 +939,7 @@ func _process(delta: float) -> void:
 	if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S):
 		dir.z += 1
 	if dir != Vector3.ZERO:
-		_cible += dir.rotated(Vector3.UP, _lacet).normalized() * delta * 25.0
+		if vue == "suivi":
+			definir_vue("global", false)
+		_cible += dir.rotated(Vector3.UP, _lacet).normalized() * delta * maxf(25.0, _distance * 0.6)
 		_placer_camera()
