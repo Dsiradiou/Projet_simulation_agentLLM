@@ -18,14 +18,29 @@
 # (périphérie), de squares, de parkings, de lampadaires et de voitures, et une promenade longe le
 # front de mer. Décor seul, tiré avec un générateur fixe pour un même plan : la simulation n'en sait
 # rien (seules comptent les positions des lieux), et le rejeu redessine la même ville.
+#
+# Direction artistique (1er déc., `docs/visuel/`) : palette d'été (herbe vive, sable clair, mer
+# turquoise, routes gris bleuté avec trottoirs et marquage), lumière chaude et douce, enseigne de
+# couleur par type de lieu lisible de loin, littoral (palmiers, phare, ponton, voiliers). Toujours du
+# décor : rien de tout cela n'entre dans la simulation.
 class_name Decor
 extends Node3D
 
 const COULEURS_SENS := {
 	"efficace": Color("2e9e5b"),
 	"tendance": Color("e8558e"),
-	"banal": Color("9aa3ae"),
+	"banal": Color("f39c34"),  # orange (1er déc., légende des spécifications visuelles)
 	"depasse": Color("7c5cc4"),
+}
+# Couleur d'accent de chaque type de lieu : enseignes, mini-carte, légende (1er déc.).
+const COULEURS_TYPE := {
+	"pharmacie": Color("19c46b"),
+	"plage": Color("f7c948"),
+	"piscine": Color("39b8e6"),
+	"reseaux_sociaux": Color("e35dd0"),
+	"centre_commercial": Color("ff8c42"),
+	"terrain_sport": Color("6fcf3f"),
+	"domicile": Color("e8e2d0"),
 }
 const NOMS_ZONES := {
 	"pharmacie": "Pharmacie",
@@ -56,7 +71,8 @@ const NOMS_PLANS := {
 	"etoile": "en étoile",
 	"lineaire": "linéaire",
 }
-const COULEUR_ROUTE := Color("6b7280")
+const COULEUR_ROUTE := Color("5d6a7c")  # gris bleuté (spécifications visuelles §3)
+const COULEUR_TROTTOIR := Color("d6dce4")
 const LARGEUR_ROUTE := 3.2
 # Remplissage de la ville (19 nov.) : emprise réservée à chaque type de lieu autour du centre de
 # son aire (bâtiments, aire des habitants, jauge, étiquette), en x puis en z : [min, max].
@@ -122,6 +138,8 @@ func construire(liste: Array = [], geographie: Dictionary = {}) -> void:
 	_environnement()
 	_terrain_et_mer()
 	_routes()
+	if not ville.is_empty():
+		_promenade()
 	for lieu in lieux:
 		var o: Vector3 = _decalages[lieu]
 		match type_de(lieu):
@@ -140,8 +158,8 @@ func construire(liste: Array = [], geographie: Dictionary = {}) -> void:
 			"terrain_sport":
 				_terrain(lieu, Vector3(-27, 0, 1) + o)
 	if not ville.is_empty():
-		_promenade()
 		_remplir()
+		_littoral()
 	_arbres()
 	for lieu in lieux:
 		_halos[lieu] = _halo(lieu)
@@ -255,6 +273,14 @@ func afficher_publication(auteur: String, texte: String) -> void:
 	for ecran in _ecrans:
 		ecran.text = "%s
 « %s »" % [auteur, texte.left(140)]
+
+
+func position_ecran():
+	## Écran de la première place des réseaux sociaux (arrivée des publications) ; null sans elle.
+	for lieu in lieux:
+		if type_de(lieu) == "reseaux_sociaux":
+			return Vector3(-11, 4.8, -5.8) + _decalages[lieu]
+	return null
 
 
 func afficher_stock(zone: String, quantite: int) -> void:
@@ -377,6 +403,43 @@ func etiquette(texte: String, pos: Vector3, taille := 96) -> Label3D:
 	return l
 
 
+func _enseigne(lieu: String, pos: Vector3) -> void:
+	## Nom du lieu à la couleur de son type, de taille constante à l'écran (lisible en vue
+	## globale), et une balise de la même couleur plantée sous lui.
+	var l := etiquette(nom_lieu(lieu), pos + Vector3(0, 1.5, 0), 34)
+	l.fixed_size = true
+	l.pixel_size = 0.00045
+	l.outline_size = 12
+	var couleur: Color = COULEURS_TYPE.get(type_de(lieu), Color.WHITE)
+	l.modulate = couleur.lightened(0.55)
+	l.outline_modulate = couleur.darkened(0.65)
+	var pied := MeshInstance3D.new()
+	var tige := CylinderMesh.new()
+	tige.top_radius = 0.08
+	tige.bottom_radius = 0.08
+	tige.height = pos.y
+	pied.mesh = tige
+	pied.material_override = materiau(Color("39404d"))
+	pied.position = Vector3(pos.x, pos.y / 2.0, pos.z)
+	add_child(pied)
+	var tete := MeshInstance3D.new()
+	var boule := SphereMesh.new()
+	boule.radius = 0.55
+	boule.height = 1.1
+	tete.mesh = boule
+	tete.material_override = materiau(couleur, 0.9)
+	tete.position = pos + Vector3(0, 0.3, 0)
+	add_child(tete)
+	var bague := MeshInstance3D.new()
+	var tore := TorusMesh.new()
+	tore.inner_radius = 0.55
+	tore.outer_radius = 0.7
+	bague.mesh = tore
+	bague.material_override = materiau(Color("f4f6f8"))
+	bague.position = tete.position
+	add_child(bague)
+
+
 func _jauge(zone: String) -> void:
 	var aire: Array = aires[zone]
 	var centre: Vector3 = aire[0]
@@ -411,22 +474,29 @@ func _environnement() -> void:
 	var env := Environment.new()
 	var ciel := Sky.new()
 	_ciel = ProceduralSkyMaterial.new()
-	_ciel.sky_top_color = Color("4f8fd8")
-	_ciel.sky_horizon_color = Color("bfe0f5")
-	_ciel.ground_horizon_color = Color("bfe0f5")
+	_ciel.sky_top_color = Color("3d8fe0")
+	_ciel.sky_horizon_color = Color("c9e8f7")
+	_ciel.ground_horizon_color = Color("c9e8f7")
 	ciel.sky_material = _ciel
 	env.background_mode = Environment.BG_SKY
 	env.sky = ciel
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.8
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.2
+	# Été lumineux : couleurs un peu plus vives et contrastées (spécifications visuelles §3).
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.06
 	var monde := WorldEnvironment.new()
 	monde.environment = env
 	add_child(monde)
 	_soleil = DirectionalLight3D.new()
 	_soleil.rotation_degrees = Vector3(-52, -38, 0)
+	_soleil.light_color = Color("fff0d8")  # soleil d'été, chaud
 	_soleil.shadow_enabled = true
-	_soleil.directional_shadow_max_distance = 120.0
+	_soleil.shadow_blur = 1.5  # ombres douces
+	_soleil.directional_shadow_max_distance = 220.0
 	add_child(_soleil)
 	effets = EffetsMeteo.new()
 	add_child(effets)
@@ -459,23 +529,52 @@ func _emprise() -> Rect2:
 func _terrain_et_mer() -> void:
 	var e := _emprise()
 	var cx := e.get_center().x
-	boite(Vector3(e.size.x, 0.1, e.size.y), Vector3(cx, -0.1, e.get_center().y), Color("8cc56b"))
-	boite(Vector3(e.size.x, 0.08, 9), Vector3(cx, -0.06, 11), Color("f2dca4"))
-	boite(Vector3(e.size.x, 0.05, 120), Vector3(cx, -0.06, 75.5), Color("2f86c6"))
-	boite(Vector3(e.size.x, 0.04, 2.0), Vector3(cx, -0.04, 16.1), Color("8fd3ef"), 0.2)
+	boite(Vector3(e.size.x, 0.1, e.size.y), Vector3(cx, -0.1, e.get_center().y), Color("86cf62"))
+	boite(Vector3(e.size.x, 0.08, 9), Vector3(cx, -0.06, 11), Color("f6e2b0"))
+	boite(Vector3(e.size.x, 0.05, 120), Vector3(cx, -0.07, 75.5), Color("1f9ed6"))  # le large
+	boite(Vector3(e.size.x, 0.05, 14), Vector3(cx, -0.065, 22.5), Color("2cc3d6"))  # lagon
+	boite(Vector3(e.size.x, 0.05, 4), Vector3(cx, -0.06, 17.2), Color("5fdbe0"))  # hauts-fonds
+	boite(Vector3(e.size.x, 0.04, 1.2), Vector3(cx, -0.04, 15.6), Color("e9fbff"), 0.4)  # écume
 
 
 func _routes() -> void:
-	## Routes du plan de la ville : un ruban posé au sol par segment.
+	## Routes du plan de la ville : trottoirs clairs, chaussée gris bleuté et marquage blanc en
+	## tirets (un seul maillage pour tous les tirets, léger à afficher).
+	var tirets := SurfaceTool.new()
+	tirets.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 0
 	for r in ville.get("routes", []):
 		var a := Vector3(float(r[0]), 0.0, float(r[1]))
 		var b := Vector3(float(r[2]), 0.0, float(r[3]))
 		var longueur := a.distance_to(b)
 		if longueur < 0.01:
 			continue
-		var milieu := (a + b) / 2.0 + Vector3(0, -0.005, 0)
-		var route := boite(Vector3(LARGEUR_ROUTE, 0.03, longueur + LARGEUR_ROUTE * 0.5), milieu, COULEUR_ROUTE)
-		route.rotation.y = atan2(b.x - a.x, b.z - a.z)
+		var milieu := (a + b) / 2.0 + Vector3(0, -0.012, 0)
+		var trottoir := boite(Vector3(LARGEUR_ROUTE + 1.4, 0.03, longueur + LARGEUR_ROUTE * 0.5 + 1.4), milieu, COULEUR_TROTTOIR)
+		trottoir.rotation.y = atan2(b.x - a.x, b.z - a.z)
+		var route := boite(Vector3(LARGEUR_ROUTE, 0.03, longueur + LARGEUR_ROUTE * 0.5), milieu + Vector3(0, 0.007, 0), COULEUR_ROUTE)
+		route.rotation.y = trottoir.rotation.y
+		var u := (b - a) / longueur
+		var cote := Vector3(-u.z, 0, u.x) * 0.08
+		var t := 2.5
+		while t + 1.6 < longueur - 2.5:
+			var p := a + u * t + Vector3(0, 0.035, 0)
+			var q := a + u * (t + 1.6) + Vector3(0, 0.035, 0)
+			for i in [0, 1, 2, 0, 2, 3]:
+				tirets.set_normal(Vector3.UP)
+				tirets.add_vertex([p + cote, p - cote, q - cote, q + cote][i])
+			n += 1
+			t += 4.0
+	if n > 0:
+		var mi := MeshInstance3D.new()
+		mi.mesh = tirets.commit()
+		mi.material_override = materiau(Color("f4f6f8"))
+		add_child(mi)
+
+
+func segments_rues() -> Array:
+	## Rues où l'on marche : routes du plan et promenade du front de mer ([début, fin, piétonne]).
+	return _rues
 
 
 func _plage(lieu: String, o: Vector3) -> void:
@@ -489,7 +588,7 @@ func _plage(lieu: String, o: Vector3) -> void:
 	modele(p + "structure-platform-dock.glb", Vector3(24, 0, 16) + o)
 	for x in [-20, -12, 2, 16]:
 		modele("res://assets/kenney_ville_commerces/detail-parasol-b.glb", Vector3(x, 0, 13.6) + o, 0, 3.5)
-	etiquette(nom_lieu(lieu), Vector3(-3, 4, 12) + o)
+	_enseigne(lieu, Vector3(-3, 4, 12) + o)
 
 
 func _domicile(lieu: String, o: Vector3) -> void:
@@ -499,7 +598,7 @@ func _domicile(lieu: String, o: Vector3) -> void:
 		var pos := Vector3(-30 + (i % 3) * 5.5, 0, -17 + int(i / 3) * 6) + o
 		modele(m + "building-type-%s.glb" % types[i], pos, 180, 3.0)
 		modele(m + "tree-large.glb", pos + Vector3(2.6, 0, 1.5), 0, 3.0)
-	etiquette(nom_lieu(lieu), Vector3(-25, 6, -10) + o)
+	_enseigne(lieu, Vector3(-25, 6, -10) + o)
 
 
 func _commerces(lieu: String, o: Vector3) -> void:
@@ -508,7 +607,7 @@ func _commerces(lieu: String, o: Vector3) -> void:
 	modele(c + "building-j.glb", Vector3(21.5, 0, -13) + o, 180, 3.0)
 	modele(c + "building-skyscraper-b.glb", Vector3(27, 0, -15) + o, 180, 2.5)
 	modele(c + "building-k.glb", Vector3(7, 0, -13) + o, 180, 3.0)
-	etiquette(nom_lieu(lieu), Vector3(16, 9.5, -12) + o)
+	_enseigne(lieu, Vector3(16, 9.5, -12) + o)
 	_stocks[lieu] = etiquette("", Vector3(16, 8.4, -12) + o, 64)
 
 
@@ -519,7 +618,7 @@ func _pharmacie(lieu: String, o: Vector3) -> void:
 	add_child(pivot)
 	boite(Vector3(0.49, 1.54, 0.12), Vector3(0, -0.77, 0), Color("19c46b"), 2.0, pivot)
 	boite(Vector3(1.54, 0.49, 0.12), Vector3(0, -0.245, 0), Color("19c46b"), 2.0, pivot)
-	etiquette(nom_lieu(lieu), Vector3(-2, 6.5, -11) + o)
+	_enseigne(lieu, Vector3(-2, 6.5, -11) + o)
 	_stocks[lieu] = etiquette("", Vector3(-2, 5.4, -11) + o, 64)
 
 
@@ -544,7 +643,7 @@ func _reseaux(lieu: String, o: Vector3) -> void:
 	pivot.add_child(ecran)
 	_ecrans.append(ecran)
 	_ecran = _ecrans[0]
-	etiquette(nom_lieu(lieu), Vector3(-11, 7.8, -5.8) + o)
+	_enseigne(lieu, Vector3(-11, 7.8, -5.8) + o)
 
 
 func _piscine(lieu: String, centre: Vector3) -> void:
@@ -552,7 +651,7 @@ func _piscine(lieu: String, centre: Vector3) -> void:
 	boite(Vector3(8, 0.04, 5), centre + Vector3(0, 0.25, 0), Color("39b8e6"), 0.25)
 	for i in 3:
 		boite(Vector3(1.0, 0.25, 2.0), centre + Vector3(-3 + i * 3, 0.25, 3.3), Color("f4a259"))
-	etiquette(nom_lieu(lieu), centre + Vector3(0, 3.8, 0))
+	_enseigne(lieu, centre + Vector3(0, 3.8, 0))
 
 
 func _terrain(lieu: String, centre: Vector3) -> void:
@@ -566,7 +665,7 @@ func _terrain(lieu: String, centre: Vector3) -> void:
 		boite(Vector3(0.1, 1.4, 0.1), centre + Vector3(6.5 * s, 0, 1.4), blanc)
 		boite(Vector3(0.1, 1.4, 0.1), centre + Vector3(6.5 * s, 0, -1.4), blanc)
 		boite(Vector3(0.1, 0.1, 2.9), centre + Vector3(6.5 * s, 1.35, 0), blanc)
-	etiquette(nom_lieu(lieu), centre + Vector3(0, 3.8, 0))
+	_enseigne(lieu, centre + Vector3(0, 3.8, 0))
 
 
 # --- remplissage de la ville (19 nov.) ----------------------------------------------------------
@@ -613,6 +712,55 @@ func _promenade() -> void:
 	var c := Vector2(b.end.x + 30.0, Z_PROMENADE)
 	boite(Vector3(c.x - a.x, 0.03, LARGEUR_ROUTE), Vector3((a.x + c.x) / 2.0, -0.005, Z_PROMENADE), Color("d8c7a1"))
 	_rues.append([a, c, true])
+
+
+func _littoral() -> void:
+	## Front de mer de la ville (décor seul) : palmiers le long du sable, un phare à l'est, un
+	## ponton à l'ouest, des voiliers et des barques au large. Tirage fixe : même côte en rejeu.
+	var hasard := RandomNumberGenerator.new()
+	hasard.seed = 1789
+	var b := bornes()
+	var gauche := b.position.x - 24.0
+	var droite := b.end.x + 24.0
+	var p := "res://assets/kenney_plage/"
+	var n := "res://assets/kenney_nature/"
+	var palmiers := ["tree_palmTall.glb", "tree_palmBend.glb", "tree_palmDetailedTall.glb", "tree_palmShort.glb"]
+	var x := gauche
+	while x < droite:
+		var pos := Vector3(x + hasard.randf_range(-2, 2), 0, 7.4 + hasard.randf_range(-0.6, 0.9))
+		if not _sur_une_plage(pos.x, 2.0):
+			modele(n + palmiers[hasard.randi() % palmiers.size()], pos, hasard.randf_range(0, 360), 3.2)
+		x += hasard.randf_range(9.0, 14.0)
+	_phare(Vector3(droite - 4.0, 0, 12.0))
+	modele(p + "structure-platform-dock.glb", Vector3(gauche + 8.0, 0, 16.5), 0, 1.6)
+	modele(p + "structure-platform-dock.glb", Vector3(gauche + 8.0, 0, 21.5), 0, 1.6)
+	for i in 4:
+		var bx := lerpf(gauche + 20.0, droite - 20.0, (i + 0.5) / 4.0) + hasard.randf_range(-10, 10)
+		modele(p + "ship-small.glb", Vector3(bx, -0.3, 34.0 + hasard.randf_range(0, 16)), hasard.randf_range(60, 120), 1.3)
+	for i in 3:
+		modele(p + "boat-row-small.glb", Vector3(lerpf(gauche, droite, hasard.randf()), -0.1, 20.0 + hasard.randf_range(0, 6)), hasard.randf_range(0, 360))
+
+
+func _sur_une_plage(x: float, marge: float) -> bool:
+	for lieu in lieux:
+		if type_de(lieu) == "plage":
+			var c: Vector3 = aires[lieu][0]
+			if absf(x - c.x) < 22.0 + marge:
+				return true
+	return false
+
+
+func _phare(pos: Vector3) -> void:
+	## Phare rayé rouge et blanc sur un socle de rochers, lanterne allumée.
+	modele("res://assets/kenney_nature/rock_largeA.glb", pos + Vector3(-1.5, 0, 1.0), 20, 2.5)
+	modele("res://assets/kenney_nature/rock_largeC.glb", pos + Vector3(1.8, 0, 0.5), 140, 2.5)
+	cylindre(2.2, 0.8, pos, Color("e8e4da"), 16)
+	for i in 6:
+		cylindre(1.5 - i * 0.12, 1.6, pos + Vector3(0, 0.8 + i * 1.6, 0), Color("e2463c") if i % 2 == 0 else Color("f7f7f2"), 16)
+	cylindre(1.15, 0.3, pos + Vector3(0, 10.4, 0), Color("39404d"), 16)
+	var lanterne := cylindre(0.75, 1.3, pos + Vector3(0, 10.7, 0), Color("ffe08a"), 16)
+	lanterne.material_override = materiau(Color("ffe08a"), 3.0)
+	cylindre(1.0, 0.5, pos + Vector3(0, 12.0, 0), Color("e2463c"), 16)
 
 
 func _centre_ville() -> Vector2:

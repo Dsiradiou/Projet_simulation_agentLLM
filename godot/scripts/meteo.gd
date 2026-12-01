@@ -61,6 +61,9 @@ func appliquer(conditions: String, orage := false, immediat := false) -> void:
 	_soleil_base = a["soleil"]
 	_orage = cle == "orage"
 	_avant_eclair = 0.8
+	# Brume seulement les jours qui en ont : activée à densité nulle, elle délavait encore toute la
+	# vue de loin (constaté le 1er déc.).
+	_env.fog_enabled = float(a["brume"]) > 0.0
 	var gris: Color = Color.WHITE.lerp(Color("5d6672"), a["gris"])
 	if _transition:
 		_transition.kill()
