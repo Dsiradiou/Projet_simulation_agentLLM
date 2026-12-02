@@ -77,6 +77,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 | Calibrage de l'oubli, flacons selon l'usage, écart au jour 1, sens des rôles LLM | ✅ terminée |
 | 16 | Ville à taille et plan urbain choisis | ✅ terminée |
 | 16 bis | Visualisation : ville vivante et modes d'observation ([`docs/visuel/`](docs/visuel/)) | ✅ terminée |
+| 16 ter | Troisième mode de temps : agents autonomes, chacun à son rythme | à venir, avant les campagnes |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
 | 18 | Préparation de la soutenance | à venir |

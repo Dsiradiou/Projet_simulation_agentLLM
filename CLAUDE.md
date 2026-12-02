@@ -377,3 +377,8 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
 Ne pas les trancher seul : demander avant de coder autour.
 
 - Le système d'exploitation et la configuration de la machine de la collaboratrice.
+- **Étape 16 ter, avant les campagnes** (décidée le 2 déc., à commencer seulement sur demande) : troisième
+  mode de temps, agents autonomes sur un agenda à événements discrets ; les deux autres modes ne changent
+  pas. À trancher d'abord : rythme par rôle, délai minimum d'un message, délai entre deux réflexions et
+  plafond d'appels, hypothèse (C5), place dans les campagnes. Proposition :
+  `docs/presentation-technique_2026-12-02.html`, section 11.

@@ -82,6 +82,7 @@ exigences de l'énoncé.</p>
   <tr><td>15 ter</td><td>Souvenirs dans le prompt</td><td>Souvenirs compacts, ordre de réduction du prompt, rejeu complet dans la scène (A1, F1, E3)</td><td class="ok">terminée</td></tr>
   <tr><td colspan="4"><strong>Phase 5 — Preuves et soutenance</strong></td></tr>
   <tr><td>16 (1<sup>re</sup> partie)</td><td>Mémoire et oubli</td><td>Mémoire sélective, oubli des souvenirs, bilan hebdomadaire, mémoire collective, notoriété et lassitude (A1, F2, C6, E1, E3)</td><td class="ok">terminée</td></tr>
+  <tr><td>16 ter</td><td>Agents autonomes</td><td>Troisième mode de temps, sans pas d'un jour : chaque agent reçoit et agit à son rythme ; les deux autres modes ne changent pas (C4, C5, C6)</td><td class="todo">à venir</td></tr>
   <tr><td>16</td><td>Expériences</td><td>Configurations C0 à C3, au moins 5 runs chacune, Bass, synchrone/asynchrone, coûts (E1, E2, E4, E5, C5)</td><td class="todo">à venir</td></tr>
   <tr><td>17</td><td>Charge et pannes</td><td>Agent muet, pic d'événements, latence jusqu'aux indicateurs (O4, C7)</td><td class="todo">à venir</td></tr>
   <tr><td>18</td><td>Soutenance</td><td>Configuration de démo réduite, deux tailles de population (C8), README, run enregistré, rapport</td><td class="todo">à venir</td></tr>
@@ -2965,6 +2966,38 @@ ruff sans remarque. Captures de contrôle sur les quatre plans et la maquette à
 
 <h3>Prochaine étape</h3>
 <p>Inchangée : run C1 dev de contrôle avec X2, durée des runs de campagne, puis les campagnes d'expériences.</p>
+</section>
+
+<section class="step">
+<h2>Note — Un troisième mode de temps ajouté au plan</h2>
+<p class="meta">2 décembre 2026 · Exigences concernées : C4 (modes d'exécution), C5 (comparaison), C6 (pas
+d'information du futur). Décision de plan : rien n'est encore codé.</p>
+
+<h3>Décision</h3>
+<p>Le binôme ajoute une <strong>étape 16 ter</strong>, à faire <strong>avant les campagnes</strong> : un mode où
+chaque agent reçoit et agit à son propre rythme. L'étape commencera quand le binôme le demandera.</p>
+
+<h3>Pourquoi</h3>
+<p>En asynchrone, les décisions sont déjà individuelles, mais pas le rythme dans la journée : chaque agent passe
+une fois par jour, son heure dépend de la file du GPU, et tous s'attendent le soir. Placer ce mode avant les
+campagnes permet de l'y inclure, au lieu de les relancer.</p>
+
+<h3>Principe retenu comme point de départ</h3>
+<ul>
+  <li>Un <strong>agenda</strong> remplace la boucle des jours : chaque agent prévoit son prochain réveil, et
+    l'horloge saute à l'événement suivant (simulation à événements discrets).</li>
+  <li>Le temps de réflexion est la durée de l'appel de l'agent, sans l'attente du GPU.</li>
+  <li>Les modes synchrone et asynchrone restent tels quels : leur comparaison (C5) n'est pas touchée.</li>
+</ul>
+
+<h3>À trancher au début de l'étape</h3>
+<ul>
+  <li>Le rythme de chaque rôle : heures d'activité, fréquence de consultation des messages.</li>
+  <li>Le délai minimum d'un message (30 minutes proposées, contre 0 aujourd'hui dans un même lieu).</li>
+  <li>Le délai minimum entre deux réflexions et le plafond d'appels par agent.</li>
+  <li>L'hypothèse à formuler avant de mesurer, et les configurations des campagnes qui utiliseront ce mode.</li>
+</ul>
+<p>Détail de la proposition : <code>docs/presentation-technique_2026-12-02.pdf</code>, section 11.</p>
 </section>
 
 </body>

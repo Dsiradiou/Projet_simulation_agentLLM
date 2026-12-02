@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Présentation technique — Mondes vivants</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 18mm 16mm;
+    @bottom-left { content: "Mondes vivants · Présentation technique"; font: 8pt "Segoe UI", Arial, sans-serif; color: #5b6475; }
+    @bottom-right { content: counter(page) " / " counter(pages); font: 8pt "Segoe UI", Arial, sans-serif; color: #5b6475; } }
+  :root {
+    --ink: #1d2433; --muted: #5b6475; --line: #d7dce5; --accent: #1f3c88; --soft: #eef2fb;
+    --fond: #f6f8fb;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10pt; line-height: 1.48;
+         color: var(--ink); margin: 0; }
+  h1 { font-size: 23pt; line-height: 1.15; color: var(--accent); margin: 0 0 4px; }
+  h2 { font-size: 15pt; color: var(--accent); border-bottom: 2px solid var(--accent);
+       padding-bottom: 3px; margin: 26px 0 10px; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 5px; break-after: avoid; }
+  p { margin: 6px 0; orphans: 3; widows: 3; }
+  ul, ol { margin: 4px 0 8px; padding-left: 19px; }
+  li { margin: 2.5px 0; }
+  code { font-family: Consolas, monospace; font-size: 9pt; background: #f0f3f8; padding: 0 3px;
+         border-radius: 3px; overflow-wrap: anywhere; }
+  pre { font-family: Consolas, monospace; font-size: 8.1pt; line-height: 1.42; background: var(--fond);
+        border: 1px solid var(--line); border-radius: 4px; padding: 8px 11px; margin: 8px 0 10px;
+        white-space: pre-wrap; break-inside: avoid; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px; font-size: 9pt; line-height: 1.4; }
+  thead { display: table-header-group; }
+  th { background: var(--accent); color: #fff; text-align: left; padding: 5px 7px; font-weight: 600; }
+  td { border-bottom: 1px solid var(--line); padding: 4.5px 7px; vertical-align: top; }
+  tr { break-inside: avoid; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .sous { color: var(--muted); font-size: 11.5pt; margin: 0 0 4px; }
+  .meta { color: var(--muted); font-size: 9pt; margin: 0 0 14px; }
+  .note { background: var(--soft); border-left: 4px solid var(--accent); padding: 7px 12px;
+          margin: 10px 0; break-inside: avoid; }
+  .note p { margin: 2px 0; }
+  figure { margin: 10px 0 12px; break-inside: avoid; }
+  figcaption { color: var(--muted); font-size: 8.8pt; margin-top: 5px; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figure img { width: 100%; display: block; border-radius: 4px; }
+  td code { white-space: nowrap; }
+  .som { columns: 3; column-gap: 20px; margin: 6px 0 0; padding-left: 19px; font-size: 9.2pt; }
+  .formule { text-align: center; font-family: Cambria, Georgia, serif; font-size: 10.2pt; margin: 10px 0; }
+  svg text { font-family: "Segoe UI", Arial, sans-serif; fill: #1d2433; }
+  svg .t { font-size: 12px; font-weight: 600; }
+  svg .s { font-size: 10px; fill: #5b6475; }
+  svg .f { font-size: 9.6px; fill: #3c475c; }
+  svg .b { fill: #fff; stroke: #8b98b3; stroke-width: 1.1; }
+  svg .bus { fill: #1f3c88; }
+  svg .st { fill: #eef2fb; stroke: #1f3c88; stroke-width: 1.1; }
+  svg .p { fill: #f6f8fb; stroke: #b3bccd; stroke-dasharray: 5 4; }
+  svg .l { stroke: #55617a; stroke-width: 1.3; fill: none; }
+  svg .w { fill: #fff; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0 0.8 L9.5 5 L0 9.2 z" fill="#55617a"/>
+    </marker>
+  </defs>
+</svg>
+
+<h1>Présentation technique</h1>
+<p class="sous">Architecture, choix techniques et chemin des données</p>
+<p class="meta">Projet Mondes vivants, sujet 04 ÉPHÉMÈRE · 5A IABD, EIGSI Casablanca · 2 décembre 2026 ·
+état du code : commit <code>d88f9bd</code></p>
+
+<p>Le système simule un été de 90 jours dans une ville fictive, où 120 acteurs découvrent, adoptent ou
+abandonnent une crème solaire inventée. 84 de ces acteurs décident avec un modèle de langage (LLM), 36
+avec des règles. Tout tourne sur un seul portable (RTX 5060 avec 8 Go de VRAM, 16 Go de RAM), sans
+service distant. Trois principes organisent l'ensemble :</p>
+<ul>
+  <li><strong>L'orchestrateur détient le temps et l'état.</strong> Un agent reçoit ce qu'il a le droit de
+  savoir et rend une décision. Il ne touche ni à Kafka ni à Redis.</li>
+  <li><strong>Chaque fait est publié sur Kafka.</strong> L'historique, les indicateurs et l'interface
+  lisent ce flux sans intervenir dans la simulation.</li>
+  <li><strong>Un LLM n'est appelé que si la situation de l'agent a changé.</strong> Sinon l'agent garde sa
+  décision précédente. C'est ce qui rend la simulation possible sur cette machine.</li>
+</ul>
+
+<ol class="som">
+  <li>Vue d'ensemble</li>
+  <li>Les choix techniques et leurs raisons</li>
+  <li>Le stockage</li>
+  <li>Les modèles</li>
+  <li>Le chemin des données</li>
+  <li>La mémoire des agents (RAG)</li>
+  <li>Le temps et la cohérence</li>
+  <li>Le contrat d'événements</li>
+  <li>Indicateurs, interface et rejeu</li>
+  <li>Coûts mesurés et limites</li>
+  <li>Prochain mode : des agents autonomes</li>
+  <li>Où trouver le code</li>
+</ol>
+
+<h2>1. Vue d'ensemble</h2>
+
+<figure>
+<svg viewBox="0 0 720 496" role="img" aria-label="Architecture : Ollama et ChromaDB servent les agents dans le processus de simulation, qui publie sur Kafka ; Redis, Parquet, le pont FastAPI et Godot sont en aval">
+  <rect class="st" x="20" y="4" width="320" height="46" rx="5"/>
+  <text class="t" x="33" y="23">Ollama, sur l'hôte (GPU)</text><text class="s" x="33" y="39">qwen3 1.7b, 4b et 8b · bge-m3 pour les embeddings</text>
+  <rect class="st" x="420" y="4" width="280" height="46" rx="5"/>
+  <text class="t" x="433" y="23">ChromaDB, embarqué</text><text class="s" x="433" y="39">corpus · souvenirs · mémoire collective</text>
+  <rect class="p" x="20" y="80" width="680" height="176" rx="7"/>
+  <text class="s" x="380" y="97" text-anchor="middle">python -m sim.run</text>
+  <rect class="b" x="40" y="106" width="270" height="46" rx="5"/>
+  <text class="t" x="53" y="125">Agents</text><text class="s" x="53" y="141">84 pilotés par un LLM, 36 par des règles</text>
+  <rect class="b" x="450" y="106" width="230" height="46" rx="5"/>
+  <text class="t" x="463" y="125">Récupérateur (RAG)</text><text class="s" x="463" y="141">cherche, note et choisit les textes</text>
+  <rect class="b" x="40" y="196" width="270" height="46" rx="5"/>
+  <text class="t" x="53" y="215">Orchestrateur</text><text class="s" x="53" y="231">horloge, état du monde, remise des messages</text>
+  <rect class="b" x="344" y="196" width="158" height="46" rx="5"/>
+  <text class="t" x="357" y="215">Service d'indicateurs</text><text class="s" x="357" y="231">consommateur Kafka</text>
+  <rect class="b" x="522" y="196" width="158" height="46" rx="5"/>
+  <text class="t" x="535" y="215">Écrivain d'historique</text><text class="s" x="535" y="231">consommateur Kafka</text>
+  <path class="l" d="M130 106 V52" marker-end="url(#a)"/>
+  <text class="f" x="124" y="69" text-anchor="end">prompt, schéma</text>
+  <path class="l" d="M190 50 V104" marker-end="url(#a)"/>
+  <text class="f" x="197" y="69" text-anchor="start">réponse JSON</text>
+  <path class="l" d="M312 130 H448" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="f" x="380" y="124" text-anchor="middle">question, textes</text>
+  <path class="l" d="M565 52 V104" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="f" x="572" y="69" text-anchor="start">recherche filtrée</text>
+  <path class="l" d="M130 196 V154" marker-end="url(#a)"/>
+  <text class="f" x="124" y="178" text-anchor="end">perception</text>
+  <path class="l" d="M190 152 V194" marker-end="url(#a)"/>
+  <text class="f" x="197" y="178" text-anchor="start">décision</text>
+  <rect class="st" x="20" y="304" width="140" height="46" rx="5"/>
+  <text class="t" x="33" y="323">Redis</text><text class="s" x="33" y="339">état courant</text>
+  <rect class="bus" x="190" y="304" width="436" height="46" rx="5"/>
+  <text class="t" x="408.0" y="323" text-anchor="middle" style="fill:#fff">Apache Kafka</text><text class="s" x="408.0" y="339" text-anchor="middle" style="fill:#dbe4f8">7 topics sim.*, une partition chacun, conservation 7 jours</text>
+  <path class="l" d="M90 242 V302" marker-end="url(#a)"/>
+  <text class="f" x="84" y="283" text-anchor="end">état</text>
+  <path class="l" d="M214 242 V302" marker-end="url(#a)"/>
+  <text class="f" x="208" y="283" text-anchor="end">événements</text>
+  <path class="l" d="M284 304 V244" marker-end="url(#a)"/>
+  <text class="f" x="290" y="283" text-anchor="start">commandes</text>
+  <path class="l" d="M400 304 V244" marker-end="url(#a)"/>
+  <path class="l" d="M446 242 V302" marker-end="url(#a)"/>
+  <text class="f" x="452" y="283" text-anchor="start">indicateurs</text>
+  <path class="l" d="M566 304 V244" marker-end="url(#a)"/>
+  <text class="f" x="560" y="283" text-anchor="end">tout</text>
+  <path class="l" d="M656 242 V386" marker-end="url(#a)"/>
+  <rect class="b" x="20" y="388" width="330" height="44" rx="5"/>
+  <text class="t" x="33" y="407">Pont FastAPI : python -m bridge</text><text class="s" x="33" y="423">processus séparé, ouvert entre les runs</text>
+  <rect class="st" x="476" y="388" width="224" height="44" rx="5"/>
+  <text class="t" x="489" y="407">Parquet, un dossier par run</text><text class="s" x="489" y="423">l'historique durable et la source du rejeu</text>
+  <path class="l" d="M90 350 V386" marker-end="url(#a)"/>
+  <path class="l" d="M236 350 V386" marker-end="url(#a)"/>
+  <text class="f" x="230" y="373" text-anchor="end">événements</text>
+  <path class="l" d="M300 388 V352" marker-end="url(#a)"/>
+  <text class="f" x="306" y="373" text-anchor="start">commandes, injections</text>
+  <path class="l" d="M476 410 H352" marker-end="url(#a)"/>
+  <text class="f" x="414" y="404" text-anchor="middle">rejeu</text>
+  <rect class="b" x="20" y="452" width="330" height="42" rx="5"/>
+  <text class="t" x="33" y="471">Godot 4, scène 3D</text><text class="s" x="33" y="487">affichage, inspection, pilotage</text>
+  <rect class="b" x="476" y="452" width="224" height="42" rx="5"/>
+  <text class="t" x="489" y="471">DuckDB</text><text class="s" x="489" y="487">requêtes SQL sur tous les runs</text>
+  <path class="l" d="M185 433 V451" marker-start="url(#a)" marker-end="url(#a)"/>
+  <text class="f" x="194" y="446" text-anchor="start">WebSocket et REST</text>
+  <path class="l" d="M588 432 V450" marker-end="url(#a)"/>
+</svg>
+<figcaption><strong>Figure 1.</strong> Les composants et ce qui circule entre eux. En bleu clair, ce qui
+conserve ou sert des données ; en bleu foncé, le bus. Le service d'indicateurs et l'écrivain d'historique sont
+lancés avec le run, mais ils ne connaissent la simulation qu'à travers Kafka.</figcaption>
+</figure>
+
+<p>Kafka et Redis tournent dans Docker ; Ollama tourne directement sur Windows, pour accéder au GPU sans intermédiaire.
+ChromaDB et DuckDB sont de simples bibliothèques Python, sans serveur.</p>
+
+<h2>2. Les choix techniques et leurs raisons</h2>
+
+<table>
+  <thead><tr><th style="width:15%">Besoin</th><th style="width:22%">Choix</th><th>Pourquoi</th><th style="width:27%">Alternative écartée</th></tr></thead>
+  <tr><td>Inférence LLM</td><td>Ollama, modèles Qwen3 1.7b, 4b et 8b</td>
+    <td>Local, gratuit, sans quota. Une seule famille : entre deux profils, seule la taille du modèle change,
+    ce qui rend leur comparaison lisible.</td>
+    <td>API gratuites : environ 1 000 requêtes par jour, alors qu'un run de référence en était estimé à 2 155.</td></tr>
+  <tr><td>Bus d'événements</td><td>Apache Kafka 4.3.1, un broker en mode KRaft</td>
+    <td>Journal ordonné et relisible. Plusieurs lecteurs indépendants du même flux. Mode KRaft : pas de
+    ZooKeeper à administrer. Kafka est aussi imposé par l'énoncé.</td>
+    <td>Appels directs entre composants : ni trace complète, ni rejeu.</td></tr>
+  <tr><td>État courant</td><td>Redis 8.8.3, en mémoire</td>
+    <td>Beaucoup de petites lectures par clé (la fiche d'un agent, une zone), données sans valeur après le run.</td>
+    <td>PostgreSQL : plus lourd, et sa durabilité ne sert à rien ici.</td></tr>
+  <tr><td>Historique</td><td>Fichiers Parquet lus par DuckDB</td>
+    <td>Colonnes compressées, requêtes SQL sur tous les runs à la fois, dossier copiable d'une machine à l'autre.</td>
+    <td>PostgreSQL : un serveur et une base à alimenter pour des données écrites une seule fois.</td></tr>
+  <tr><td>Recherche par le sens</td><td>ChromaDB embarqué, embeddings <code>bge-m3</code></td>
+    <td>Recherche vectorielle combinée à des filtres sur la date, le rôle et l'auteur. <code>bge-m3</code> a été
+    choisi sur mesure (section 4).</td>
+    <td><code>nomic-embed-text</code> : 87 % de réussite sur nos questions en français, contre 100 %.</td></tr>
+  <tr><td>Orchestration</td><td>Python 3.12 et <code>asyncio</code>, écrit à la main</td>
+    <td>Maîtrise totale de l'horloge simulée, des deux modes d'exécution et du budget d'appels.</td>
+    <td>LangGraph, CrewAI, AG2 : ils masquent l'horloge et les appels.</td></tr>
+  <tr><td>Contrats de données</td><td>Pydantic 2, schémas versionnés</td>
+    <td>La même bibliothèque valide les messages Kafka, la configuration YAML et les réponses des LLM.</td>
+    <td>Dictionnaires JSON libres : les erreurs se voient trop tard.</td></tr>
+  <tr><td>Interface</td><td>Godot 4.7, relié par un pont FastAPI</td>
+    <td>Godot n'a pas de client Kafka natif. Le pont lui sert un flux WebSocket, l'inspection des agents et
+    l'injection d'événements.</td>
+    <td>Godot relié directement à Kafka.</td></tr>
+</table>
+
+<h2>3. Le stockage</h2>
+
+<p>Quatre sortes de données, quatre besoins opposés : chacune a son propre support.</p>
+
+<table>
+  <thead><tr><th>Donnée</th><th>Support</th><th>Écrit par</th><th>Lu par</th><th>Accès typique</th><th>Durée de vie</th></tr></thead>
+  <tr><td><strong>Flux d'événements</strong></td><td>Kafka</td><td>Orchestrateur, indicateurs, pont</td>
+    <td>Historique, indicateurs, pont, console</td><td>Ajout en fin de journal, lecture dans l'ordre</td><td>7 jours</td></tr>
+  <tr><td><strong>État courant</strong></td><td>Redis</td><td>Orchestrateur</td><td>Pont</td>
+    <td>Lecture par clé</td><td>2 jours</td></tr>
+  <tr><td><strong>Historique des runs</strong></td><td>Parquet et DuckDB</td><td>Écrivain d'historique</td>
+    <td>Rejeu, rapports, SQL</td><td>Lecture complète d'un run, agrégats sur plusieurs</td><td>Illimitée</td></tr>
+  <tr><td><strong>Connaissances et souvenirs</strong></td><td>ChromaDB</td><td>Récupérateur, orchestrateur (faits publics)</td>
+    <td>Récupérateur</td><td>Plus proches voisins avec filtres</td><td>Illimitée (souvenirs gardés avec le run)</td></tr>
+</table>
+
+<h3>Kafka : le flux</h3>
+<ul>
+  <li><strong>Une partition par topic.</strong> Kafka ne garantit l'ordre qu'à l'intérieur d'une partition. Une
+  seule donne un ordre total dans chaque topic, et nos volumes sont très loin de ses limites.</li>
+  <li><strong>Un ordre entre topics.</strong> Chaque message porte deux en-têtes, <code>producteur</code> et
+  <code>seq</code> (numéro de publication). Avec l'horodatage Kafka, ils redonnent l'ordre exact du run.</li>
+  <li><strong>Une écriture fiable.</strong> Le producteur attend l'accusé de réception
+  (<code>acks="all"</code>) et l'écriture est idempotente.</li>
+  <li><strong>Création explicite des topics.</strong> La création automatique est désactivée : un nom mal écrit
+  donne une erreur au lieu d'un topic fantôme.</li>
+</ul>
+
+<div class="note"><p><strong>Ce que Kafka ne fait pas.</strong> Il ne remet pas les messages entre agents. Cette
+remise dépend de l'heure simulée, pas de la vitesse du réseau : l'orchestrateur la fait en mémoire
+(<code>sim/livraison.py</code>) et publie le fait correspondant. Il ne relit sur Kafka que
+<code>sim.control</code>, c'est-à-dire les ordres venus de l'interface.</p></div>
+
+<h3>Redis : l'état courant</h3>
+<p>L'état de référence vit dans la mémoire de l'orchestrateur. Redis en est une copie destinée à l'affichage,
+écrite en une transaction à la fin de chaque jour simulé (le statut du run est tenu à jour en continu). La simulation n'y relit jamais rien. La persistance
+sur disque est coupée et la mémoire limitée à 256 Mo.</p>
+<table>
+  <thead><tr><th>Clé</th><th>Contenu</th></tr></thead>
+  <tr><td><code>ephemere:run_courant</code></td><td>Dernier run lancé, statut, jour et minute simulés</td></tr>
+  <tr><td><code>ephemere:&lt;run_id&gt;:agent:&lt;agent_id&gt;</code></td><td>Fiche de l'agent : rôle, lieu, sens, porteur ou non,
+    notoriété, lassitude, dernière justification, coût du dernier appel, 5 derniers messages reçus</td></tr>
+  <tr><td><code>ephemere:&lt;run_id&gt;:zones</code></td><td>Nombre de présents et de porteurs par lieu</td></tr>
+  <tr><td><code>ephemere:&lt;run_id&gt;:monde</code></td><td>Jour, météo, liste des lieux, géographie de la ville</td></tr>
+</table>
+
+<h3>Parquet et DuckDB : l'historique</h3>
+<p>L'écrivain d'historique est un consommateur Kafka ordinaire : il enregistre exactement ce qui a circulé. Il
+écrit un fichier toutes les 10 secondes, ou tous les 5 000 événements, dans
+<code>runs/&lt;run_id&gt;/evenements/</code>. Un arrêt brutal ne fait perdre que le lot en cours, et ce lot se
+reconstruit depuis Kafka pendant 7 jours.</p>
+<p>Chaque ligne garde l'événement sous deux formes : les champs communs en colonnes (type, jour, agent, lieu,
+causes…) pour les requêtes, et le JSON d'origine dans la colonne <code>brut</code> pour un rejeu à l'octet près.
+DuckDB lit ces fichiers directement, par des vues SQL (<code>evenements</code>, <code>decisions</code>,
+<code>messages</code>, <code>incidents</code>, <code>runs</code>). Il n'y a pas de base à alimenter. Au
+2 décembre, l'historique compte 59 runs et environ 156 000 événements, pour 46 Mo.</p>
+
+<h3>ChromaDB : les textes</h3>
+<p>Trois collections, toutes en distance cosinus, avec des vecteurs de 1 024 dimensions :</p>
+<ul>
+  <li><strong>Le corpus</strong> (<code>data/chroma/</code>), partagé par tous les runs : 37 documents fictifs. Le nom
+  de la collection contient une empreinte du contenu ; un document modifié provoque donc une nouvelle indexation.</li>
+  <li><strong>Les souvenirs</strong> et <strong>la mémoire collective</strong>, propres à chaque run, dans
+  <code>runs/&lt;run_id&gt;/memoires/</code>.</li>
+</ul>
+<p>ChromaDB n'est qu'un index de recherche. Le texte de chaque souvenir est aussi publié sur Kafka, donc conservé
+dans l'historique : on peut consulter la mémoire d'un agent sans ouvrir l'index.</p>
+
+<h3>Les fichiers d'un run</h3>
+<p>Un run est décrit par un fichier YAML de <code>configs/</code>, validé au chargement : une clé inconnue bloque le
+lancement. Son dossier contient ensuite <code>manifest.json</code> (configuration complète, graine, versions,
+commit git, version du monde simulé) et <code>bilan.json</code> (compteurs et coûts).</p>
+
+<h2>4. Les modèles</h2>
+
+<h3>Trois tailles, attribuées selon le rôle</h3>
+<p>Le palier dépend du rôle et de l'expérience du personnage, jamais d'une catégorie sociale.</p>
+<table>
+  <thead><tr><th>Palier</th><th>Rôles</th><th class="n">Agents</th><th>Modèle</th><th class="n">VRAM</th><th class="n">Latence d'un appel</th><th class="n">En parallèle</th></tr></thead>
+  <tr><td>Grand</td><td>Pharmaciens, conseillers</td><td class="n">6</td><td><code>qwen3:8b</code></td><td class="n">5 362 Mio</td><td class="n">2,14 s</td><td class="n">4</td></tr>
+  <tr><td>Moyen</td><td>Créateurs de contenu, journalistes, responsable de marque, habitués du soin solaire</td><td class="n">26</td><td><code>qwen3:4b</code></td><td class="n">3 146 Mio</td><td class="n">1,49 s</td><td class="n">4</td></tr>
+  <tr><td>Petit</td><td>Baigneurs occasionnels, sceptiques</td><td class="n">52</td><td><code>qwen3:1.7b</code></td><td class="n">1 708 Mio</td><td class="n">0,76 s</td><td class="n">2</td></tr>
+  <tr><td>Règles</td><td>Fidèles à une autre marque, vendeurs, marque concurrente, météo</td><td class="n">36</td><td>aucun</td><td class="n">0</td><td class="n">0 s</td><td class="n">sans objet</td></tr>
+</table>
+<p>Latences médianes du benchmark du 16 octobre, sur des prompts d'environ 650 tokens. Les trois modèles sont
+quantifiés en Q4_K_M. Le nombre d'appels simultanés vient du même benchmark : à 4 appels, le 1.7b devient
+instable (90<sup>e</sup> centile à 12,4 s, une réponse invalide sur douze), d'où la limite à 2.</p>
+
+<h3>La contrainte qui façonne tout : 8 Go de VRAM</h3>
+<figure>
+<svg viewBox="0 0 720 214" role="img" aria-label="Occupation de la VRAM : 5 487 Mio en phase A, 5 995 Mio en phase B, 10 849 Mio si tout était chargé, pour 8 151 Mio disponibles">
+  <!-- échelle : 0.05 px par Mio ; x0 = 150 -->
+  <g>
+    <text class="t" x="0" y="43">Phase A</text><text class="s" x="0" y="57">petit et moyen</text>
+    <rect x="150" y="30" width="83.4" height="26" fill="#6aabf1"/>
+    <rect x="235.4" y="30" width="155.3" height="26" fill="#257de0"/>
+    <path d="M392.7 30 h27.7 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-27.7 z" fill="#f2a600"/>
+    <text class="f" x="432" y="47">5 487 Mio</text>
+    <text class="t" x="0" y="91">Phase B</text><text class="s" x="0" y="105">grand</text>
+    <rect x="150" y="78" width="266.1" height="26" fill="#0f4a96"/>
+    <path d="M418.1 78 h27.7 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-27.7 z" fill="#f2a600"/>
+    <text class="f" x="457" y="95">5 995 Mio</text>
+    <text class="t" x="0" y="139">Tout ensemble</text><text class="s" x="0" y="153">impossible</text>
+    <rect x="150" y="126" width="83.4" height="26" fill="#6aabf1"/>
+    <rect x="235.4" y="126" width="155.3" height="26" fill="#257de0"/>
+    <rect x="392.7" y="126" width="266.1" height="26" fill="#0f4a96"/>
+    <path d="M660.8 126 h27.7 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-27.7 z" fill="#f2a600"/>
+    <text class="f" x="692" y="166" text-anchor="end">10 849 Mio</text>
+  </g>
+  <path d="M557.6 18 V170" stroke="#1d2433" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text class="f" x="557.6" y="12" text-anchor="middle">carte graphique : 8 151 Mio</text>
+  <path d="M150 22 V160" stroke="#c2c2c2" stroke-width="1"/>
+  <g transform="translate(150 190)">
+    <rect x="0" y="0" width="11" height="11" fill="#6aabf1"/><text class="f" x="16" y="10">qwen3:1.7b (1 708)</text>
+    <rect x="130" y="0" width="11" height="11" fill="#257de0"/><text class="f" x="146" y="10">qwen3:4b (3 146)</text>
+    <rect x="252" y="0" width="11" height="11" fill="#0f4a96"/><text class="f" x="268" y="10">qwen3:8b (5 362)</text>
+    <rect x="374" y="0" width="11" height="11" fill="#f2a600"/><text class="f" x="390" y="10">bge-m3 (633)</text>
+  </g>
+</svg>
+<figcaption><strong>Figure 2.</strong> VRAM occupée, mesurée modèle par modèle avec un contexte de 2 048 tokens.
+Windows et Godot se partagent ce qui reste.</figcaption>
+</figure>
+<p>Le 8b ne cohabite pas avec le 4b. L'orchestrateur regroupe donc les appels par palier et charge chaque
+modèle une fois par groupe. Il inverse l'ordre un jour sur deux (petit, moyen, grand, puis grand, moyen, petit) :
+le modèle chargé en fin de journée sert au début de la suivante, ce qui divise par deux le nombre de bascules.</p>
+
+<h3>Une réponse imposée, jamais du texte libre</h3>
+<p>Chaque appel passe un schéma JSON à Ollama, qui contraint la génération. Le modèle ne peut écrire que cette
+forme, avec des valeurs prises dans des listes fermées :</p>
+<pre>{ "justification": "une ou deux phrases",
+  "sens":   "efficace" | "tendance" | "banal" | "demode",
+  "action": "acheter" | "appliquer" | "recommander" | "critiquer" | "en_parler" | "ignorer" | "abandonner",
+  "message": null | { "canal": "zone" | "reseaux", "contenu": "…" }
+                  | { "canal": "direct", "destinataire": "&lt;un de ses contacts&gt;", "contenu": "…" } }</pre>
+<ul>
+  <li><strong>La justification vient en premier.</strong> Le modèle génère les champs dans l'ordre : il écrit sa raison
+  avant de choisir, au lieu de justifier un choix déjà fait.</li>
+  <li><strong>Le schéma est refait pour chaque agent et chaque jour.</strong> Un message direct ne peut viser qu'un de
+  ses contacts. Quand son budget de messages est épuisé, seul <code>null</code> reste possible.</li>
+  <li><strong>« demode » remplace « depasse ».</strong> Sans accent, le modèle lisait « dépasse mes attentes ». Le mot
+  est retraduit vers la catégorie interne <code>depasse</code>.</li>
+  <li><strong>Réglages :</strong> réflexion de Qwen3 désactivée, température 0,8, contexte de 2 048 tokens, réponse
+  limitée à 320 tokens, délai maximal de 60 s, graine propre à chaque appel.</li>
+</ul>
+
+<h3>Quand le modèle échoue</h3>
+<p>La réponse est relue par Pydantic. Si elle est invalide ou n'arrive pas, l'agent relance une fois. Pour une
+réponse invalide, la relance donne au modèle la raison du refus. Après un second échec, une règle décide à sa place, à partir de son seuil d'adoption et de
+sa décision précédente. Chaque incident est publié sur <code>sim.incidents</code> et compté. La simulation ne s'arrête pas.</p>
+
+<h3>Le modèle d'embeddings, choisi sur mesure</h3>
+<table>
+  <thead><tr><th>Modèle</th><th class="n">Bon document dans les 4 premiers</th><th class="n">Rang réciproque moyen</th><th class="n">Temps par question</th><th class="n">VRAM</th></tr></thead>
+  <tr><td><strong><code>bge-m3</code> (retenu)</strong></td><td class="n">100 %</td><td class="n">0,89</td><td class="n">22 ms</td><td class="n">633 Mio</td></tr>
+  <tr><td><code>qwen3-embedding:0.6b</code></td><td class="n">97 %</td><td class="n">0,87</td><td class="n">28 ms</td><td class="n">1 948 Mio</td></tr>
+  <tr><td><code>nomic-embed-text</code></td><td class="n">87 %</td><td class="n">0,76</td><td class="n">14 ms</td><td class="n">320 Mio</td></tr>
+</table>
+<p>Mesuré sur 40 questions en français écrites pour notre corpus. <code>bge-m3</code> est le plus précis et tient
+en VRAM à côté du 8b.</p>
+
+<h2>5. Le chemin des données</h2>
+
+<h3>Une journée simulée</h3>
+<p>Voici le déroulé du mode synchrone, le mode par défaut. Un jour simulé est un pas de calcul.</p>
+<table>
+  <thead><tr><th style="width:12%">Heure simulée</th><th>Ce qui se passe</th><th style="width:34%">Ce qui est écrit</th></tr></thead>
+  <tr><td>avant 00:00</td><td>L'orchestrateur relève les ordres de l'interface : pause, reprise, arrêt, injection.</td><td>rien (lecture de <code>sim.control</code>)</td></tr>
+  <tr><td>00:00</td><td>Le jour commence. Les perturbations injectées s'appliquent, puis la météo, le calendrier de la marque concurrente et le réassort des rayons.</td><td><code>horloge.pas</code>, <code>monde.perturbation</code>, <code>monde.meteo</code>, <code>monde.stock</code></td></tr>
+  <tr><td>08:00</td><td>Chacun gagne son lieu du jour, selon son rôle, le temps et la distance à son quartier.</td><td><code>agent.deplacement</code></td></tr>
+  <tr><td>10:00</td><td>Chaque agent reçoit sa perception, bâtie sur l'état avant toute décision du jour. Sa notoriété et sa lassitude sont mises à jour. S'il a un motif de décider, il décide : les agents à règles d'abord, puis les LLM palier par palier.</td><td><code>agent.notoriete</code> (au passage d'un seuil)</td></tr>
+  <tr><td>10:00</td><td>Les décisions s'appliquent : achats, état de l'agent, messages déposés pour plus tard.</td><td><code>agent.decision</code>, <code>agent.souvenir</code>, <code>agent.message</code>, <code>incident</code></td></tr>
+  <tr><td>18:00</td><td>Les stocks du soir sont relevés ; une rupture sera perçue le lendemain.</td><td><code>monde.stock</code>, <code>monde.perturbation</code></td></tr>
+  <tr><td>soir</td><td>Les faits publics du jour entrent dans la mémoire collective, puis l'état est copié.</td><td>ChromaDB, Redis</td></tr>
+  <tr><td>23:59</td><td>Fin du jour. Le service d'indicateurs calcule et publie les valeurs du jour.</td><td><code>horloge.fin_jour</code>, <code>indicateur.valeur</code></td></tr>
+</table>
+
+<h3>Une décision d'agent LLM, de bout en bout</h3>
+<figure>
+<svg viewBox="0 0 720 606" role="img" aria-label="Huit étapes d'une décision : perception, déclencheur, recherche, prompt, appel, validation, application et publication, mémorisation">
+  <g>
+    <!-- colonne centrale x=190 w=300 -->
+    <rect class="b" x="190" y="6" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="27">1. Perception</text><text class="s" x="204" y="44">ce que l'agent peut savoir à cette heure simulée</text>
+    <rect class="b" x="190" y="82" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="103">2. Déclencheur</text><text class="s" x="204" y="120">message, perturbation, flacon vide, météo, relance…</text>
+    <rect class="b" x="190" y="158" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="179">3. Recherche (RAG)</text><text class="s" x="204" y="196">une question, trois sources, un score, des quotas</text>
+    <rect class="b" x="190" y="234" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="255">4. Prompt sous budget</text><text class="s" x="204" y="272">les éléments les moins utiles sortent s'il déborde</text>
+    <rect class="b" x="190" y="310" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="331">5. Appel au modèle du palier</text><text class="s" x="204" y="348">réponse JSON contrainte par le schéma de l'agent</text>
+    <rect class="b" x="190" y="386" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="407">6. Validation</text><text class="s" x="204" y="424">Pydantic relit tout ; tokens et durée sont comptés</text>
+    <rect class="b" x="190" y="462" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="483">7. Mémorisation</text><text class="s" x="204" y="500">l'épisode est résumé par une règle et indexé</text>
+    <rect class="b" x="190" y="538" width="310" height="50" rx="5"/>
+    <text class="t" x="204" y="559">8. Application et publication</text><text class="s" x="204" y="576">l'orchestrateur vérifie les causes, puis publie</text>
+    <path class="l" d="M345 56 V80" marker-end="url(#a)"/><path class="l" d="M345 132 V156" marker-end="url(#a)"/>
+    <text class="f" x="352" y="148">au moins un motif</text>
+    <path class="l" d="M345 208 V232" marker-end="url(#a)"/><path class="l" d="M345 284 V308" marker-end="url(#a)"/>
+    <path class="l" d="M345 360 V384" marker-end="url(#a)"/><path class="l" d="M345 436 V460" marker-end="url(#a)"/>
+    <text class="f" x="352" y="452">réponse valide</text>
+    <path class="l" d="M345 512 V536" marker-end="url(#a)"/>
+    <!-- gauche -->
+    <text class="f" x="0" y="20">messages livrés, météo,</text><text class="f" x="0" y="33">perturbations, part de</text><text class="f" x="0" y="46">porteurs autour de lui</text>
+    <path class="l" d="M128 31 H188" marker-end="url(#a)"/>
+    <rect class="st" x="0" y="158" width="140" height="50" rx="5"/><text class="t" x="11" y="179">ChromaDB</text><text class="s" x="11" y="196">et bge-m3 (Ollama)</text>
+    <path class="l" d="M142 183 H188" marker-start="url(#a)" marker-end="url(#a)"/>
+    <rect class="st" x="0" y="310" width="140" height="50" rx="5"/><text class="t" x="11" y="331">Ollama</text><text class="s" x="11" y="348">qwen3 du palier</text>
+    <path class="l" d="M142 335 H188" marker-start="url(#a)" marker-end="url(#a)"/>
+    <rect class="st" x="0" y="462" width="140" height="50" rx="5"/><text class="t" x="11" y="483">ChromaDB</text><text class="s" x="11" y="500">souvenirs du run</text>
+    <path class="l" d="M188 487 H142" marker-end="url(#a)"/>
+    <rect class="bus" x="0" y="538" width="140" height="50" rx="5"/><text class="t" x="11" y="559" style="fill:#fff">Kafka</text><text class="s" x="11" y="576" style="fill:#dbe4f8">décision et ses suites</text>
+    <path class="l" d="M188 563 H142" marker-end="url(#a)"/>
+    <!-- droite -->
+    <path class="l" d="M500 107 H548" marker-end="url(#a)"/>
+    <text class="f" x="554" y="97">aucun motif : la décision</text><text class="f" x="554" y="110">précédente est gardée,</text><text class="f" x="554" y="123">aucun appel</text>
+    <path class="l" d="M500 399 H528 V335 H502" marker-end="url(#a)"/>
+    <text class="f" x="536" y="358">1er échec : une relance,</text><text class="f" x="536" y="371">avec la raison du refus</text>
+    <path class="l" d="M500 423 H530 V563 H502" marker-end="url(#a)"/>
+    <text class="f" x="538" y="483">2e échec : la règle de repli</text><text class="f" x="538" y="496">décide, sans nouvel épisode</text><text class="f" x="538" y="509">en mémoire</text>
+  </g>
+</svg>
+<figcaption><strong>Figure 3.</strong> Le trajet d'une décision. Les étapes 1, 2 et 8 appartiennent à l'orchestrateur,
+les autres à l'agent et à son récupérateur.</figcaption>
+</figure>
+
+<h3>Un exemple réel, suivi jusqu'à l'indicateur</h3>
+<p>Cet enchaînement vient du run <code>20261119-220321-dev-s42</code> (60 agents, 60 jours). On le lit tel quel dans
+l'historique, en remontant les champs <code>caused_by</code>.</p>
+<table>
+  <thead><tr><th style="width:15%">Heure simulée</th><th>Fait</th><th style="width:33%">Trace</th></tr></thead>
+  <tr><td>Jour 19, 10:00</td><td><code>createur_contenu_01</code> (4b) voit plus de porteurs autour de lui. Il recommande le
+    produit et publie : « Vaelys est maintenant tendance dans la ville ! […] »</td><td>décision <code>e4c3440c</code>, motif <code>exposition</code> ;
+    message <code>a1efb3e6</code></td></tr>
+  <tr><td>Jour 19, 16:00</td><td>Le message devient lisible par ses abonnés : une publication met 6 heures à circuler.</td>
+    <td><code>livraison = 26880</code></td></tr>
+  <tr><td>Jour 20, 10:00</td><td><code>pharmacien_02</code> (8b) lit le message et décide de recommander le produit, en 5,6 s :
+    1 282 tokens lus, 103 écrits. Entre les jours 20 et 23, vingt décisions citent ce même message.</td><td>décision <code>431291ff</code>,<br><code>caused_by = [a1efb3e6]</code></td></tr>
+  <tr><td>Jour 20, 10:00</td><td>Il parle à son tour, dans sa pharmacie. L'échange entre dans sa mémoire.</td>
+    <td>message <code>dec6787c</code>,<br>souvenir <code>memoire:pharmacien_02:j20</code></td></tr>
+  <tr><td>Jour 20, 23:59</td><td>La convergence des pharmaciens passe de 0,54 à 1 : les trois disent « tendance ». C'est <code>pharmacien_03</code> qui a changé d'avis : il disait « banal » depuis le jour 16, et sa décision cite elle aussi le message <code>a1efb3e6</code>.</td>
+    <td>indicateur <code>0def9a0d</code>, qui cite leurs 3 décisions, dont <code>431291ff</code> et <code>576fe843</code></td></tr>
+  <tr><td>Jours 21 et 22</td><td>Deux habitués du soin solaire décident en citant le message du pharmacien.</td><td>décisions <code>ce29fac9</code> et <code>48609e43</code></td></tr>
+</table>
+<p>La décision du pharmacien, telle qu'elle a circulé sur <code>sim.agent.decisions</code> :</p>
+<pre>{ "event_id": "431291ff-c0e7-4e86-a84c-4c3caed419e2",  "type": "agent.decision",  "schema_version": "1.4",
+  "run_id": "20261119-220321-dev-s42",  "source_agent_id": "pharmacien_02",  "zone": "pharmacie_2",
+  "sim_time_occurred": 27960,  "sim_time_processed": 27960,
+  "wall_time_emitted": "2026-11-19T22:08:41.045024Z",
+  "caused_by": ["a1efb3e6-9b07-47dd-8ae1-8c1a013768d8"],
+  "payload": {
+    "action": "recommander",  "sens": "tendance",  "porteur": false,  "motif": "message",
+    "justification": "La nacrelle et l'indice Halo 4 me donnent une idée de la texture et de la protection,
+                      mais je ne l'ai pas testée.",
+    "moteur": "llm",  "palier": "grand",
+    "appel_llm": { "modele": "qwen3:8b", "tokens_entree": 1282, "tokens_sortie": 103,
+                   "duree_s": 5.591, "tentatives": 1 },
+    "sources": ["corpus:interview-marque", "corpus:ingredient", "corpus:lancement",
+                "memoire:pharmacien_02:j16",
+                "collectif:j10:resume:pharmacie_2", "collectif:j16:resume:pharmacie_2"],
+    "notoriete": 0.503619,  "lassitude": 0.103664 } }</pre>
+<p>Tout ce qui explique la décision est dans l'événement : ce qui l'a déclenchée, ce que le modèle a lu, ce qu'il a
+coûté et ce qu'il a répondu.</p>
+
+<h2>6. La mémoire des agents (RAG)</h2>
+<p>Avant chaque décision LLM, l'agent forme une question à partir de sa situation : ses derniers messages et les
+événements perçus. Son vecteur sert à interroger trois sources.</p>
+<table>
+  <thead><tr><th>Source</th><th>Contenu</th><th>Qui peut le lire</th><th>À partir de quand</th><th class="n">Quota</th></tr></thead>
+  <tr><td><strong>Corpus</strong></td><td>Fiche produit, communiqués, avis, articles, notes internes</td><td>Tous, ou un seul rôle pour une note interne</td><td>Jour de publication du document</td><td class="n">3</td></tr>
+  <tr><td><strong>Souvenirs</strong></td><td>Un épisode par décision, un bilan par semaine</td><td>L'agent lui-même</td><td>Le lendemain</td><td class="n">3</td></tr>
+  <tr><td><strong>Mémoire collective</strong></td><td>Publications, propos tenus dans un lieu, perturbations, résumé du jour par lieu</td><td>Selon la portée : abonnés et proches, présents du lieu, tous</td><td>Le lendemain de la livraison</td><td class="n">2</td></tr>
+</table>
+<p>Les filtres (date, rôle, auteur, portée) sont appliqués dans la requête elle-même. Il reste au plus dix candidats par
+source, qui reçoivent chacun un score :</p>
+<p class="formule">score = [ α · pertinence + β · rétention + γ · importance + δ · nouveauté + ε · proximité − λ · L · redondance ] × A</p>
+<ul>
+  <li><strong>Pertinence :</strong> similarité cosinus avec la question du jour.</li>
+  <li><strong>Rétention :</strong> elle est divisée par deux après 7 jours sans rappel pour un souvenir banal, après 14 jours pour
+  le plus important. Un souvenir montré au modèle repart à 1.</li>
+  <li><strong>Nouveauté et redondance :</strong> un texte déjà vu récemment perd des points, d'autant plus que l'agent est
+  lassé du sujet (L).</li>
+  <li><strong>Proximité :</strong> un proche compte plus qu'un compte suivi, qui compte plus qu'un inconnu du même lieu.</li>
+  <li><strong>A, la notoriété :</strong> un agent qui a oublié le produit n'en retrouve rien.</li>
+</ul>
+<p>Les poids valent 1, sauf ε (0,5). Ce sont des valeurs de départ.
+Un run enregistre tous les candidats notés, puis <code>rag.calibrage</code> les reclasse sous d'autres poids sans rappeler
+de modèle. Premier résultat, sur un run : la nouveauté est le poids le plus utile. Sans elle, 33 % des textes montrés
+avaient déjà été vus dans la semaine, contre 8 %.</p>
+<p><strong>Le budget du prompt.</strong> Le contexte de 2 048 tokens laisse environ 3 300 caractères au prompt du jour,
+une fois retirées la consigne de rôle et la place de la réponse. Au-delà, Ollama couperait le début du prompt, donc la
+consigne. L'agent retire alors lui-même les éléments les moins bien notés, dans un ordre fixe et avec un plancher par
+source. Depuis le 2 décembre, chaque décision publie ce qui a été retiré.</p>
+
+<h2>7. Le temps et la cohérence</h2>
+<p><strong>Le temps est discret, dans les deux modes.</strong> La simulation avance d'un jour à la fois, et l'heure dans
+la journée se compte en minutes entières depuis le jour 1 à 00:00. Un entier se compare exactement, ce qui compte pour
+l'ordre des événements et pour le rejeu. Chaque événement porte trois dates :</p>
+<table>
+  <thead><tr><th>Champ</th><th>Horloge</th><th>Sens</th></tr></thead>
+  <tr><td><code>sim_time_occurred</code></td><td>simulée</td><td>Moment où le fait se produit ; pour une décision, moment de la perception</td></tr>
+  <tr><td><code>sim_time_processed</code></td><td>simulée</td><td>Moment où il a fini d'être traité ; pour une décision, fin de l'appel au modèle</td></tr>
+  <tr><td><code>wall_time_emitted</code></td><td>réelle</td><td>Horodatage UTC de la publication</td></tr>
+</table>
+
+<h3>Deux modes d'exécution</h3>
+<table>
+  <thead><tr><th style="width:21%"></th><th>Synchrone (par défaut)</th><th>Asynchrone</th></tr></thead>
+  <tr><td><strong>Quand décide un agent</strong></td><td>Tous à 10:00</td><td>Quand une place se libère pour son modèle, à partir de 08:30</td></tr>
+  <tr><td><strong>Ce qu'il voit</strong></td><td>Rien de ce que les autres décident le même jour</td><td>Tout ce qui est daté d'avant son passage</td></tr>
+  <tr><td><strong>L'heure simulée</strong></td><td>Figée pendant le calcul</td><td>Suit le calcul : 1 seconde réelle vaut 15 minutes, hors chargement de modèle</td></tr>
+  <tr><td><strong>Particularité</strong></td><td>L'ordre de calcul n'a aucun effet</td><td>Un message calculé trop tard pour son lecteur est une « information manquée », comptée</td></tr>
+</table>
+
+<h3>Une journée asynchrone, pas à pas</h3>
+<ol>
+  <li><strong>Le matin ne change pas :</strong> météo à 00:00, déplacements à 08:00.</li>
+  <li><strong>Les décisions commencent à 08:30.</strong> Les agents LLM attendent dans une file par modèle, dans un ordre
+  tiré chaque jour. Dès qu'une place se libère, le suivant passe.</li>
+  <li><strong>Le calcul fait avancer l'heure.</strong> Un agent qui perçoit le monde à 09:00 et dont l'appel dure
+  4 secondes décide à 10:00. Le temps réel est converti, puis arrondi à la minute inférieure.</li>
+  <li><strong>La décision s'applique aussitôt.</strong> Un propos tenu sur place peut être lu dans la même journée.</li>
+  <li><strong>Les agents à règles</strong> n'appellent aucun modèle : leur heure est tirée entre 08:30 et 12:00.</li>
+  <li><strong>Le soir, tout le monde est attendu.</strong> Les événements du jour sont publiés, triés par heure, puis le
+  jour suivant commence.</li>
+</ol>
+<p>Le 8b ne cohabite pas avec le 4b : il calcule avant ou après les deux autres. Pour ne pas le désavantager, son heure
+repart elle aussi de 08:30. La contrepartie est l'<strong>information manquée</strong> : un agent passe à 10:00, puis le 8b,
+calculé ensuite, produit un message lisible dès 09:00. L'agent aurait dû le voir. Le cas est compté, et le message
+reste disponible pour son prochain passage.</p>
+<p><strong>Mesuré le 24 octobre</strong> (60 agents, 60 jours, une graine) : en asynchrone, 29 messages sont lus le jour même de
+leur émission, contre aucun en synchrone, et 42 informations sont manquées. Le 1.7b, pourtant le plus rapide par appel,
+décide le plus tard (heure médiane 10:42, contre 10:15 pour le 8b), car sa file est la plus longue.</p>
+
+<h3>Aucune information du futur</h3>
+<p>Quatre barrières se complètent :</p>
+<ol>
+  <li>Un message n'est remis qu'une fois son délai écoulé : 0 min dans un même lieu, 2 h en direct, 6 h sur les réseaux.</li>
+  <li>En mode synchrone, un message émis un jour n'est jamais lu le jour même.</li>
+  <li>Les recherches dans ChromaDB filtrent sur la date simulée de l'agent.</li>
+  <li>À la publication, l'orchestrateur vérifie que chaque cause citée avait bien été reçue. Une violation est publiée
+  et comptée. Les dix derniers runs LLM terminés en comptent zéro.</li>
+</ol>
+
+<h3>Reproductibilité</h3>
+<p>Chaque agent a son propre générateur aléatoire, tiré de la graine du run et de son identifiant : l'ordre des appels
+ne change donc pas ses tirages. Un run à règles se reproduit à l'identique. Avec des LLM, le traitement par lots
+d'Ollama peut faire varier une réponse de quelques tokens. La reproduction exacte passe alors par le rejeu du journal,
+pas par un nouveau calcul.</p>
+
+<h2>8. Le contrat d'événements</h2>
+<p>Un événement correspond à un fait observable : une décision, un message, un déplacement. Ce n'est jamais une copie
+complète de l'état. C'est la plus petite unité qui suffit à rejouer un run et à remonter d'un indicateur à ses causes.</p>
+<table>
+  <thead><tr><th>Topic</th><th>Types d'événements</th><th class="n">Run de référence</th></tr></thead>
+  <tr><td><code>sim.world.events</code></td><td><code>horloge.pas</code>, <code>horloge.fin_jour</code>, <code>monde.plan</code>, <code>monde.meteo</code>, <code>monde.stock</code>, <code>monde.perturbation</code></td><td class="n">273</td></tr>
+  <tr><td><code>sim.agent.decisions</code></td><td><code>agent.decision</code>, <code>agent.deplacement</code>, <code>agent.souvenir</code>, <code>agent.notoriete</code></td><td class="n">3 262</td></tr>
+  <tr><td><code>sim.agent.messages</code></td><td><code>agent.message</code></td><td class="n">107</td></tr>
+  <tr><td><code>sim.indicators</code></td><td><code>indicateur.valeur</code></td><td class="n">1 727</td></tr>
+  <tr><td><code>sim.control</code></td><td><code>controle.commande</code>, <code>controle.injection</code></td><td class="n">0</td></tr>
+  <tr><td><code>sim.incidents</code></td><td><code>incident</code></td><td class="n">0</td></tr>
+  <tr><td><code>sim.dlq</code></td><td><code>dlq.rejet</code></td><td class="n">0</td></tr>
+</table>
+<ul>
+  <li><strong>Une classe Pydantic par type</strong> (<code>bus/events.py</code>) fixe le nom, la version, le topic et la
+  forme du contenu. Une clé inconnue est une erreur. La documentation et les JSON Schema de
+  <code>docs/evenements/</code> sont générés depuis ce code.</li>
+  <li><strong>Les versions s'ajoutent, aucune n'est retirée.</strong> <code>agent.decision</code> en est à la 1.5, et les
+  historiques écrits en 1.0 restent lisibles.</li>
+  <li><strong>Un message non conforme ne bloque rien.</strong> S'il arrive sur le canal des commandes, l'orchestrateur
+  l'isole dans <code>sim.dlq</code> avec la raison du rejet, et le run continue. Les simples lecteurs l'ignorent, pour
+  ne pas dupliquer les rejets.</li>
+</ul>
+
+<h2>9. Indicateurs, interface et rejeu</h2>
+
+<h3>Les indicateurs</h3>
+<p>Le service d'indicateurs remet les événements dans l'ordre de publication, puis calcule à chaque fin de jour :</p>
+<ul>
+  <li><strong>la convergence</strong> du sens, <code>1 − H / log 4</code>, où H est l'entropie : 1 si tout le groupe donne
+  le même sens, 0 si les quatre sens sont à égalité ;</li>
+  <li><strong>l'information mutuelle</strong> entre rôle et sens, avec un test de permutation : les groupes pensent-ils
+  encore différemment ?</li>
+  <li><strong>l'écart au jour 1</strong> (Jensen-Shannon), l'adoption, l'oubli et le taux de dérive des réponses LLM.</li>
+</ul>
+<p>Chaque valeur cite les décisions qu'elle compte. C'est ce qui permet la remontée montrée en section 5.</p>
+
+<h3>Le pont et la scène 3D</h3>
+<figure>
+  <img src="visuel/captures/vue-globale.jpg" alt="Scène Godot : ville vue de haut, habitants colorés selon le sens, indicateurs et journal" style="max-width:88%; margin:0 auto">
+  <figcaption><strong>Figure 4.</strong> La scène Godot, alimentée par le pont (ici en rejeu). Les indicateurs, le
+  journal et la couleur des habitants viennent des événements. Les trajets dans les rues sont calculés par la scène :
+  la simulation ne connaît que le lieu du jour.</figcaption>
+</figure>
+<p>À la connexion, le pont envoie un instantané du monde, lu dans Redis, puis chaque événement Kafka à mesure qu'il
+arrive. Godot ne contient aucune logique de simulation. Dans l'autre sens, une injection suit ce chemin :</p>
+<p class="formule" style="font-size:9.6pt; font-family:inherit">bouton Godot → <code>POST /injections</code> →
+<code>controle.injection</code> sur Kafka → relevée avant le jour suivant → <code>monde.perturbation</code> → perçue par
+les agents du lieu</p>
+<p>Le pont peut aussi lancer un run : il écrit une configuration qui hérite d'une configuration de base, la valide, puis
+démarre la simulation dans un processus à part. Un client trop lent est déconnecté au-delà de 10 000 messages en
+attente, pour ne jamais ralentir les autres.</p>
+
+<h3>Le rejeu</h3>
+<p>Un run passé se rejoue depuis ses seuls fichiers Parquet, sans Kafka et sans aucun appel LLM. Les événements sont relus
+dans l'ordre de publication et passent par le même affichage que le direct. L'option <code>--verifier</code> recalcule le
+bilan à partir des événements et le compare à celui que l'orchestrateur avait tenu pendant le run.</p>
+
+<h2>10. Coûts mesurés et limites</h2>
+
+<h3>Le run de référence</h3>
+<p>Run <code>20261119-220321-dev-s42</code> : 60 agents (42 LLM), 60 jours, mode synchrone, une graine.</p>
+<table>
+  <thead><tr><th>Modèle</th><th class="n">Appels</th><th class="n">Tokens lus</th><th class="n">Tokens écrits</th><th class="n">Durée médiane d'un appel</th></tr></thead>
+  <tr><td><code>qwen3:1.7b</code></td><td class="n">397</td><td class="n">602 607</td><td class="n">41 324</td><td class="n">1,2 s</td></tr>
+  <tr><td><code>qwen3:4b</code></td><td class="n">240</td><td class="n">368 214</td><td class="n">28 159</td><td class="n">4,2 s</td></tr>
+  <tr><td><code>qwen3:8b</code></td><td class="n">52</td><td class="n">80 888</td><td class="n">5 204</td><td class="n">3,9 s</td></tr>
+  <tr><td><strong>Total</strong></td><td class="n"><strong>689</strong></td><td class="n"><strong>1 051 709</strong></td><td class="n"><strong>74 687</strong></td><td class="n"></td></tr>
+</table>
+<ul>
+  <li><strong>Durée réelle : 24 min 43 s</strong>, dont 8 min 23 s de chargement de modèles (34 %, pour 50 bascules).</li>
+  <li><strong>Sobriété :</strong> interroger les 42 agents LLM chaque jour aurait demandé 2 520 appels. Les
+  déclencheurs les ramènent à 689, soit 27 %.</li>
+  <li><strong>Fiabilité :</strong> aucune relance, aucun repli, aucun incident, aucune violation temporelle. Les 3 642
+  événements publiés par l'orchestrateur ont tous été enregistrés.</li>
+  <li><strong>Volume :</strong> 5 369 événements avec les indicateurs, soit 4,2 Mo de JSON et 2,0 Mo en Parquet. L'index
+  des souvenirs pèse 10 Mo.</li>
+</ul>
+
+<h3>Limites connues</h3>
+<ul>
+  <li><strong>Le chargement des modèles</strong> prend environ un tiers du temps d'un run. C'est le prix de trois tailles
+  de modèles sur 8 Go de VRAM ; les campagnes longues tourneront la nuit.</li>
+  <li><strong>Le contexte est court.</strong> Dans le run de référence, 82 prompts sur 689 (12 %) ont dû être réduits, le
+  plus souvent d'un fait public.</li>
+  <li><strong>Ollama s'est déjà arrêté sous charge</strong> pendant un calcul d'embedding. L'appel est relancé une fois et
+  la relance est comptée dans le bilan.</li>
+  <li><strong>Pas de haute disponibilité.</strong> Un seul broker Kafka, sans réplication, et un Redis sans persistance :
+  c'est un choix assumé pour une machine unique.</li>
+  <li><strong>La vérification du rejeu signale deux écarts sur les runs d'avant le 2 décembre.</strong> Les compteurs de
+  réduction du prompt ne sont dans les événements que depuis la version 1.5 de <code>agent.decision</code>. Les autres
+  compteurs sont identiques sur les trois runs vérifiés.</li>
+  <li><strong>Les chiffres de cette section viennent d'un seul run.</strong> Les campagnes à cinq graines par
+  configuration restent à faire.</li>
+</ul>
+
+<h2>11. Prochain mode : des agents autonomes</h2>
+<div class="note"><p><strong>Prévu à l'étape 16 ter, avant les campagnes ; rien n'est encore codé.</strong> Cette section répond à deux questions : que donnerait un temps
+continu, et comment laisser chaque agent recevoir et agir à son rythme ?</p></div>
+
+<h3>Et si le temps était continu ?</h3>
+<p>Remplacer les minutes par des décimales ne changerait presque rien : les délais des messages sont de 0, 2 ou 6 heures.
+Le vrai changement serait de <strong>supprimer le pas d'un jour</strong>. On y gagnerait des conversations dans la journée
+et des effets de vitesse plus réalistes. Quatre difficultés apparaissent :</p>
+<table>
+  <thead><tr><th style="width:23%">Difficulté</th><th>Pourquoi</th></tr></thead>
+  <tr><td><strong>Nombre d'appels</strong></td><td>Un message déclenche une réponse, qui en déclenche d'autres. Aujourd'hui, un agent décide au plus une fois par jour, et attend en général 2 à 4 jours avant de reconsidérer son choix.</td></tr>
+  <tr><td><strong>Carte graphique</strong></td><td>Un aller-retour vers le 8b prend environ 13 s, soit plus de 3 heures simulées à notre échelle.</td></tr>
+  <tr><td><strong>Durée d'un run</strong></td><td>À 15 minutes simulées par seconde, 24 heures durent 96 s : 2 h 24 pour 90 jours, nuits comprises.</td></tr>
+  <tr><td><strong>Comparaison</strong></td><td>Nos deux modes ne diffèrent que par le modèle de temps. Si le nombre de décisions change aussi, on ne sait plus d'où vient l'écart.</td></tr>
+</table>
+<p>Un ordinateur ne calcule jamais un temps vraiment continu. La solution classique est la <strong>simulation à événements
+discrets</strong> : un agenda trie ce qui doit arriver, et l'horloge saute directement à l'événement suivant. Les temps morts
+ne coûtent rien.</p>
+
+<h3>Ce qui lie les agents aujourd'hui</h3>
+<p>Les décisions sont déjà individuelles : chaque agent a ses contacts, sa mémoire, son seuil et son délai de réflexion. C'est
+leur <strong>rythme dans la journée</strong> qui ne l'est pas. L'orchestrateur les fait passer une fois par jour, leur heure
+dépend de la file du GPU, et tous s'attendent le soir.</p>
+<figure>
+<svg viewBox="0 0 720 336" role="img" aria-label="Heures de décision de trois agents selon le modèle de temps">
+<line x1="176" y1="22" x2="176" y2="278" stroke="#e3e7ef"/><text class="s" x="176" y="15" text-anchor="middle">08:00</text>
+<line x1="250" y1="22" x2="250" y2="278" stroke="#e3e7ef"/><text class="s" x="250" y="15" text-anchor="middle">10:00</text>
+<line x1="324" y1="22" x2="324" y2="278" stroke="#e3e7ef"/><text class="s" x="324" y="15" text-anchor="middle">12:00</text>
+<line x1="398" y1="22" x2="398" y2="278" stroke="#e3e7ef"/><text class="s" x="398" y="15" text-anchor="middle">14:00</text>
+<line x1="472" y1="22" x2="472" y2="278" stroke="#e3e7ef"/><text class="s" x="472" y="15" text-anchor="middle">16:00</text>
+<line x1="546" y1="22" x2="546" y2="278" stroke="#e3e7ef"/><text class="s" x="546" y="15" text-anchor="middle">18:00</text>
+<line x1="620" y1="22" x2="620" y2="278" stroke="#e3e7ef"/><text class="s" x="620" y="15" text-anchor="middle">20:00</text>
+<line x1="694" y1="22" x2="694" y2="278" stroke="#e3e7ef"/><text class="s" x="694" y="15" text-anchor="middle">22:00</text>
+<text class="t" x="0" y="38">Synchrone</text>
+<text class="s" x="12" y="57.5">Pharmacien (8b)</text><line x1="176" y1="54" x2="694" y2="54" stroke="#c3cad8"/>
+<rect x="250.0" y="49" width="8.0" height="10" rx="2.5" fill="#0f4a96"/>
+<text class="s" x="12" y="76.5">Créateur (4b)</text><line x1="176" y1="73" x2="694" y2="73" stroke="#c3cad8"/>
+<rect x="250.0" y="68" width="8.0" height="10" rx="2.5" fill="#2a7de1"/>
+<text class="s" x="12" y="95.5">Baigneur (1.7b)</text><line x1="176" y1="92" x2="694" y2="92" stroke="#c3cad8"/>
+<rect x="250.0" y="87" width="8.0" height="10" rx="2.5" fill="#6baaf2"/>
+<text class="t" x="0" y="127">Asynchrone actuel</text>
+<text class="s" x="12" y="146.5">Pharmacien (8b)</text><line x1="176" y1="143" x2="694" y2="143" stroke="#c3cad8"/>
+<rect x="194.5" y="138" width="37.0" height="10" rx="2.5" fill="#0f4a96"/>
+<text class="s" x="12" y="165.5">Créateur (4b)</text><line x1="176" y1="162" x2="694" y2="162" stroke="#c3cad8"/>
+<rect x="194.5" y="157" width="38.9" height="10" rx="2.5" fill="#2a7de1"/>
+<text class="s" x="12" y="184.5">Baigneur (1.7b)</text><line x1="176" y1="181" x2="694" y2="181" stroke="#c3cad8"/>
+<line x1="194.5" y1="181" x2="275.9" y2="181" stroke="#55617a" stroke-width="2.4" stroke-dasharray="3 3"/>
+<rect x="275.9" y="176" width="11.1" height="10" rx="2.5" fill="#6baaf2"/>
+<text class="t" x="0" y="216">Agents autonomes</text>
+<text class="s" x="12" y="235.5">Pharmacien (8b)</text><line x1="176" y1="232" x2="694" y2="232" stroke="#c3cad8"/>
+<circle cx="287.0" cy="232" r="4.2" fill="#fff" stroke="#0f4a96" stroke-width="1.8"/>
+<rect x="509.0" y="227" width="37.0" height="10" rx="2.5" fill="#0f4a96"/>
+<text class="s" x="12" y="254.5">Créateur (4b)</text><line x1="176" y1="251" x2="694" y2="251" stroke="#c3cad8"/>
+<rect x="222.2" y="246" width="37.0" height="10" rx="2.5" fill="#2a7de1"/>
+<circle cx="398.0" cy="251" r="4.2" fill="#fff" stroke="#2a7de1" stroke-width="1.8"/>
+<circle cx="601.5" cy="251" r="4.2" fill="#fff" stroke="#2a7de1" stroke-width="1.8"/>
+<text class="s" x="12" y="273.5">Baigneur (1.7b)</text><line x1="176" y1="270" x2="694" y2="270" stroke="#c3cad8"/>
+<circle cx="342.5" cy="270" r="4.2" fill="#fff" stroke="#6baaf2" stroke-width="1.8"/>
+<rect x="647.8" y="265" width="13.0" height="10" rx="2.5" fill="#6baaf2"/>
+<path class="l" d="M260.2 256 L260.2 289 L653.3 289 L653.3 277" marker-end="url(#a)"/><text class="f" x="457" y="302" text-anchor="middle">publié à 10:15, lisible à 16:15, lu à 20:45 quand le baigneur consulte ses messages</text>
+<rect x="40" y="318" width="22" height="10" rx="2.5" fill="#2a7de1"/><text class="f" x="68" y="327">réfléchit (appel LLM)</text><circle cx="222" cy="323" r="4.2" fill="#fff" stroke="#2a7de1" stroke-width="1.8"/><text class="f" x="232" y="327">consulte, sans motif de décider (aucun appel)</text><line x1="500" y1="323" x2="526" y2="323" stroke="#55617a" stroke-width="2.4" stroke-dasharray="3 3"/><text class="f" x="532" y="327">attend son tour sur le GPU</text>
+</svg>
+<figcaption><strong>Figure 5.</strong> Une même journée selon le modèle de temps. Schéma de principe : les heures sont
+illustratives.</figcaption>
+</figure>
+
+<h3>Le principe : chaque agent a son propre réveil</h3>
+<ol>
+  <li><strong>Il se réveille</strong> à l'heure qu'il a lui-même prévue, ou plus tôt si un fait urgent le touche (flacon vide,
+  rupture de stock).</li>
+  <li><strong>Il relève sa boîte :</strong> les messages dont le délai est écoulé, et ce qu'il voit autour de lui.</li>
+  <li><strong>Il juge s'il doit réfléchir.</strong> Si rien n'a changé pour lui, il n'y a aucun appel LLM.</li>
+  <li><strong>Il réfléchit</strong> pendant la durée de son propre appel. L'attente du GPU n'est pas comptée : sinon un agent
+  ralentirait les autres.</li>
+  <li><strong>Il agit</strong> dès qu'il a fini : achat, message, changement d'avis.</li>
+  <li><strong>Il prévoit son prochain réveil</strong>, puis se rendort. Il n'attend personne.</li>
+</ol>
+
+<h3>Ce qu'il faudrait construire</h3>
+<table>
+  <thead><tr><th style="width:23%">Élément</th><th>Rôle</th><th style="width:27%">Point de départ</th></tr></thead>
+  <tr><td><strong>Un rythme par agent</strong></td><td>Heures d'activité, fréquence de consultation, délai avant de reconsidérer. Tiré avec la graine, selon le rôle, jamais selon une catégorie sociale.</td><td>Délai de réflexion, aujourd'hui en jours</td></tr>
+  <tr><td><strong>Un agenda</strong></td><td>Remplace la boucle des jours. La météo, les déplacements et la fin du jour y deviennent de simples rendez-vous.</td><td><code>sim/horloge.py</code></td></tr>
+  <tr><td><strong>Une boîte par agent</strong></td><td>Garde les messages jusqu'à ce que l'agent la relève.</td><td>Existe : <code>sim/livraison.py</code></td></tr>
+  <tr><td><strong>Un répartiteur GPU</strong></td><td>Regroupe par modèle les réveils proches, pour limiter les chargements.</td><td><code>llm/routeur.py</code></td></tr>
+  <tr><td><strong>Un monde arbitre</strong></td><td>Applique les actions dans l'ordre des heures : deux acheteurs ne prennent pas le même dernier flacon.</td><td>Existe : <code>sim/commerce.py</code></td></tr>
+  <tr><td><strong>Une mémoire à la minute</strong></td><td>Un souvenir du matin doit être utilisable le soir.</td><td>Filtres du RAG, aujourd'hui au jour</td></tr>
+</table>
+<p><strong>Calculer ensemble sans voir le futur.</strong> Si tout message met au moins 30 minutes à être lu, deux agents
+réveillés dans la même demi-heure ne peuvent pas s'influencer par message. On peut donc les calculer en même temps, à partir
+de l'état du monde au début de cette demi-heure. Il faudrait pour cela relever le délai des propos tenus sur place,
+aujourd'hui de 0 minute.</p>
+<p><strong>Garder le coût sous contrôle.</strong> Un délai minimum entre deux réflexions, le budget de messages par semaine (déjà
+en place) et un plafond d'appels par agent limitent les réponses en chaîne.</p>
+<p><strong>Pourquoi pas un programme par agent, relié à Kafka ?</strong> L'ordre des actions dépendrait alors de la vitesse de la
+machine, et un agent en avance pourrait manquer un message du passé. Une tâche <code>asyncio</code> par agent suffit : l'autonomie
+vient du rythme propre à chacun, pas du nombre de programmes.</p>
+<div class="note"><p><strong>Place dans le projet.</strong> Ce sera un troisième mode, sans modifier les deux autres : la comparaison entre synchrone et asynchrone reste valable. Il va plus loin dans le sens de l'énoncé (C4 : « chacun agit à son propre rythme, latences réelles des LLM comprises »). Les rythmes, les délais et les plafonds seront choisis par le binôme au début de l'étape, puis calibrés.</p></div>
+
+<h2>12. Où trouver le code</h2>
+<table>
+  <thead><tr><th style="width:22%">Sujet</th><th>Fichiers</th></tr></thead>
+  <tr><td>Boucle de simulation</td><td><code>sim/run.py</code>, <code>sim/orchestrateur.py</code>, <code>sim/horloge.py</code>, <code>sim/livraison.py</code></td></tr>
+  <tr><td>Agents</td><td><code>agents/agent_llm.py</code>, <code>agents/prompts.py</code>, <code>agents/regles.py</code>, <code>agents/notoriete.py</code></td></tr>
+  <tr><td>Modèles</td><td><code>llm/client.py</code>, <code>llm/routeur.py</code>, <code>llm/sortie.py</code></td></tr>
+  <tr><td>Bus et contrat</td><td><code>bus/events.py</code>, <code>bus/topics.py</code>, <code>bus/producer.py</code>, <code>bus/consumer.py</code></td></tr>
+  <tr><td>RAG et mémoire</td><td><code>rag/recuperation.py</code>, <code>rag/selection.py</code>, <code>rag/base.py</code>, <code>rag/collectif.py</code></td></tr>
+  <tr><td>État et historique</td><td><code>sim/etat.py</code>, <code>replay/ecrivain.py</code>, <code>replay/historique.py</code>, <code>replay/rejeu.py</code></td></tr>
+  <tr><td>Indicateurs, pont, scène</td><td><code>indicators/service.py</code>, <code>indicators/calcul.py</code>, <code>bridge/app.py</code>, <code>godot/scripts/</code></td></tr>
+</table>
+<p class="meta" style="margin-top:8px">Versions : Python 3.12, Kafka 4.3.1, Redis 8.8.3, Ollama 0.40.4, ChromaDB 1.5.9,
+DuckDB 1.5.6, PyArrow 26.0.0, FastAPI 0.144.0, Pydantic 2.14.1, Godot 4.7.2. Mesures détaillées :
+<code>docs/mesures/</code>.</p>
+
+</body>
+</html>
