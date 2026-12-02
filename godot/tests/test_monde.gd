@@ -270,6 +270,9 @@ func _initialize() -> void:
 	verifier(menu.total() == 25 and int(menu._roles["meteo"].value) == 1, "le total se répartit au prorata, la météo reste seule")
 	verifier(int(menu._roles["baigneur_occasionnel"].value) > int(menu._roles["pharmacien"].value), "en gardant les proportions de la base")
 	verifier(menu.taille_de_ville()["taille"] == "petite", "25 agents : petite ville")
+	menu.repartir(4)  # 3 à répartir : 0,375 / 2,25 / 0,375 (un rôle tombait à zéro avant le 2 déc.)
+	verifier(menu.total() == 4 and ["pharmacien", "baigneur_occasionnel", "vendeur"].all(func(r): return int(menu._roles[r].value) == 1), "chaque rôle de la base garde au moins un agent")
+	menu.repartir(25)
 	menu._taille.select(3)  # grande (auto, petite, moyenne, grande)
 	menu._actualiser()  # select() n'émet pas item_selected
 	verifier(menu._ville_info.text.contains("Trop peu d'agents"), "trop peu d'agents pour une grande ville : averti")
@@ -278,6 +281,10 @@ func _initialize() -> void:
 	menu._actualiser()
 	menu._mode.select(1)
 	var corps := menu.demande()
+	verifier(corps["nom"] == "", "sans nom : le pont le tire des réglages")
+	menu._nom.text = "  canicule-test "
+	corps = menu.demande()
+	verifier(corps["nom"] == "canicule-test", "le nom saisi part avec la demande")
 	verifier(corps["ville"] == {"taille": "petite", "plan": "hippodamien"} and not corps.has("zones"), "la demande porte la ville choisie")
 	verifier(corps["mode"] == "asynchrone" and corps["population"]["meteo"] == 1 and corps["graine"] == 42, "la demande de lancement rassemble les réglages")
 	monde._sur_reponse("/lancements", 422, {"detail": "une ville grande demande au moins 60 agents"})

@@ -25,6 +25,7 @@ from sim.commerce import Commerce
 from sim.config import Config, load_config
 from sim.domaine import Canal, Zone, concerne, lieux_du_monde, type_de_lieu
 from sim.routines import Routines
+from sim.run import new_run
 from tests.test_orchestrateur import AgentScripte, decision, orchestrateur
 from tests.test_pont import EtatEnMemoire
 from tests.test_regles import _perturbation
@@ -295,12 +296,31 @@ def test_requested_configuration_is_written_inheriting_and_valid(tmp_path: Path)
         ecrire_configuration(DemandeLancement(**_demande(population={})), tmp_path / "v", CONFIGS)
 
 
+def test_the_run_is_named_by_the_interface_or_after_its_settings(tmp_path: Path) -> None:
+    def fichier(**changes) -> str:
+        demande = DemandeLancement(**_demande(**changes))
+        return ecrire_configuration(demande, tmp_path / str(len(changes)), CONFIGS).name
+
+    # Sans nom : tiré des réglages, pour que les runs d'une même condition se regroupent.
+    assert fichier() == "async-c0-4ag.yaml"  # la météo n'est pas un habitant
+    assert fichier(nom="", mode="synchrone", moteur="llm") == "sync-llm-4ag.yaml"
+    assert fichier(nom="  Été caniculaire n°2 ! ") == "ete-caniculaire-n2.yaml"
+    long = fichier(nom="comparaison synchrone asynchrone graine sept")
+    assert long == "comparaison-synchrone-as.yaml" and len(long) == 24 + len(".yaml")
+    # Le run_id garde le nom tel quel (sim.run.new_run).
+    config = tmp_path / "nomme" / "ete-caniculaire-n2.yaml"
+    config.parent.mkdir()
+    assert new_run(DEFAULT, config).config_name == "ete-caniculaire-n2"
+    with pytest.raises(LancementRefuse, match="nom de run"):
+        fichier(nom="!!!")
+
+
 def test_launch_starts_one_run_process_and_reports_its_output(tmp_path: Path) -> None:
     client, _, lanceur = _client(tmp_path)
     with client:
         r = client.post("/lancements", json=_demande())
         assert r.status_code == 202, r.text
-        assert r.json()["configuration"].endswith("interface.yaml")
+        assert r.json()["configuration"].endswith("async-c0-4ag.yaml")  # nom tiré des réglages
         for _ in range(100):
             etat = client.get("/lancements").json()
             if etat["statut"] != "en_cours":

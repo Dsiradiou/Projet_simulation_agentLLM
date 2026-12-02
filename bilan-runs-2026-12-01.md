@@ -170,10 +170,12 @@ d'agents) ou son horodatage, et libeller les colonnes par un identifiant distinc
    double). Limite : ce run n'a eu ni message ni perturbation, le cas qui plantait (doublon
    d'identifiant) n'y est couvert que par le test unitaire. Un run court avec une perturbation
    injectée le couvrirait en conditions réelles.
-4. **Garantir un responsable de marque** (et un journaliste) dans les populations réparties par
-   l'interface.
-5. Donner un nom distinctif aux runs de l'interface, et corriger les libellés de
-   `indicators.rapport`.
+4. ~~Garantir un responsable de marque dans les populations réparties par l'interface~~ : **fait
+   le 2 déc.** Tout rôle présent dans la base garde au moins un agent quand le total le permet.
+5. ~~Donner un nom distinctif aux runs de l'interface~~ : **fait le 2 déc.** Un champ « Nom du
+   run » est repris dans le `run_id`. Vide, le nom est tiré des réglages (`async-llm-60ag-grande`),
+   et les runs d'une même condition se regroupent dans `replay.comparaison`. Reste à faire :
+   les libellés tronqués des colonnes de `indicators.rapport`.
 6. Décider avec le binôme : 90 jours pour les campagnes, et plusieurs graines par condition (les
    runs d'aujourd'hui montrent qu'un run seul ne prouve rien).
 7. Ensuite seulement, lancer les campagnes (C0 à C3, synchrone contre asynchrone). Les runs

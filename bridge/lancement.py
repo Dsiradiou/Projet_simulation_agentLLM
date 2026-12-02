@@ -3,9 +3,12 @@
 L'interface choisit une configuration de base (`configs/*.yaml`), puis le nombre d'agents de
 chaque rôle, la ville (taille et plan urbain, 10 nov. ; l'ancien nombre de zones de chaque type
 reste accepté), le mode d'exécution (synchrone ou asynchrone),
-le moteur des agents (LLM ou règles, baseline C0), la durée et la graine. Le pont en fait une
-variante `herite_de: <base>` écrite dans `runs/lancements/<horodatage>/interface.yaml` (validée
-par `sim.config.load_config` avant tout lancement), puis démarre `python -m sim.run` dans un
+le moteur des agents (LLM ou règles, baseline C0), la durée, la graine et le nom du run (2 déc.).
+Le pont en fait une variante `herite_de: <base>` écrite dans
+`runs/lancements/<horodatage>/<nom>.yaml` (validée par `sim.config.load_config` avant tout
+lancement) ; le `run_id` reprend ce nom (`…-<nom>-s42`) et les comparaisons regroupent les runs
+de même nom comme des graines d'une même condition. Sans nom choisi, il est tiré des réglages
+(`async-llm-60ag-grande`). Le pont démarre ensuite `python -m sim.run` dans un
 processus à part. Le run se déroule comme lancé depuis un terminal : son manifeste recopie la
 configuration complète (E2), et sa sortie est gardée dans `sortie.log`, à côté de la
 configuration.
@@ -19,6 +22,7 @@ import os
 import re
 import subprocess
 import sys
+import unicodedata
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -42,7 +46,7 @@ from sim.ville import (
 
 CONFIGS_DIR = Path("configs")
 DOSSIER_LANCEMENTS = RUNS_DIR / "lancements"
-NOM_CONFIGURATION = "interface.yaml"  # le run_id en reprend le nom : …-interface-s42
+NOM_MAX = 24  # longueur gardée par `sim.run.new_run` dans le run_id
 AGENTS_PAR_ROLE_MAX = 60
 DUREE_MAX_JOURS = 120
 ROLES_UNIQUES = (Role.MARQUE_CONCURRENTE, Role.METEO)  # présents ou absents, jamais en nombre
@@ -76,6 +80,36 @@ class DemandeLancement(BaseModel):
     moteur: MoteurAgents = MoteurAgents.LLM
     duree_jours: int = Field(ge=1, le=DUREE_MAX_JOURS)
     graine: NonNegativeInt | None = None
+    nom: str | None = Field(
+        default=None,
+        max_length=60,
+        description="Nom du run, repris dans le run_id ; sans nom, tiré des réglages.",
+    )
+
+
+def nom_de_fichier(texte: str) -> str:
+    """Le nom tel que le run_id le gardera : minuscules sans accents, chiffres et tirets."""
+    ascii_ = unicodedata.normalize("NFKD", texte).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", "-", ascii_.lower()).strip("-")[:NOM_MAX].strip("-")
+
+
+def nom_du_run(demande: DemandeLancement) -> str:
+    """Nom choisi dans l'interface, ou tiré des réglages : des runs aux mêmes réglages portent le
+    même nom, et `replay.comparaison` les regroupe comme des graines d'une même condition."""
+    if demande.nom and demande.nom.strip():
+        nom = nom_de_fichier(demande.nom)
+        if not nom:
+            raise LancementRefuse(f"nom de run sans lettre ni chiffre : {demande.nom!r}")
+        return nom
+    habitants = sum(n for r, n in demande.population.items() if r is not Role.METEO)
+    morceaux = [
+        "async" if demande.mode is Mode.ASYNCHRONE else "sync",
+        "llm" if demande.moteur is MoteurAgents.LLM else "c0",
+        f"{habitants}ag",
+    ]
+    if demande.ville is not None and demande.ville.taille is not Taille.AUTO:
+        morceaux.append(demande.ville.taille.value)
+    return "-".join(morceaux)
 
 
 class LancementRefuse(ValueError):
@@ -169,7 +203,7 @@ def ecrire_configuration(
     if demande.graine is not None:
         variante["run"] = {"seed": demande.graine}
     quand = (maintenant or datetime.now()).strftime("%d/%m/%Y à %H:%M")
-    chemin = dossier / NOM_CONFIGURATION
+    chemin = dossier / f"{nom_du_run(demande)}.yaml"
     chemin.write_text(
         f"# Écrite par l'interface de paramétrage le {quand}.\n"
         + yaml.safe_dump(variante, allow_unicode=True, sort_keys=False),

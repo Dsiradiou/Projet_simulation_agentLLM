@@ -287,7 +287,11 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   `herite_de` dans `runs/lancements/`, la valide, démarre `sim.run` dans un processus à part ; il ne
   pilote ensuite le run que par `sim.control`. Un seul run lancé par le pont à la fois.
 - Le menu Godot (`scripts/parametrage.gd`) est construit d'après `GET /parametres` : il ne connaît
-  ni les rôles ni les règles ; le palier reste fixé par le rôle (A5).
+  ni les rôles ni les règles ; le palier reste fixé par le rôle (A5). La répartition d'un total
+  garde au moins un agent à chaque rôle présent dans la base (2 déc.).
+- Nom du run (2 déc.) : champ facultatif repris dans le `run_id` (`<nom>.yaml` dans
+  `runs/lancements/`) ; vide, il est tiré des réglages (`async-llm-60ag-grande`). Des runs de même
+  nom sont comparés comme des graines d'une même condition.
 - Effets de météo (`scripts/meteo.gd`) : ambiance par condition de `monde.meteo` ; un orage est une
   pluie précédée le même jour d'une perturbation `orage`. Effets légers (particules CPU, brume) ;
   nuages à l'horizon, jamais entre la caméra plongeante et la ville.

@@ -46,6 +46,7 @@ var _mode: OptionButton
 var _moteur: OptionButton
 var _duree: SpinBox
 var _graine: SpinBox
+var _nom: LineEdit
 var _total: SpinBox
 var _roles := {}  # rôle -> SpinBox
 var _taille: OptionButton
@@ -162,6 +163,15 @@ func remplir(p: Dictionary) -> void:
 	gauche.add_child(_ligne("Durée", _duree))
 	_graine = _nombre(0, 999999, int(p.get("graine", 42)))
 	gauche.add_child(_ligne("Graine", _graine))
+	# Nom du run (2 déc.), repris dans le run_id : les runs de même nom se comparent comme des
+	# graines d'une même condition. Vide : le pont le tire des réglages.
+	_nom = LineEdit.new()
+	_nom.max_length = 60
+	_nom.placeholder_text = "automatique"
+	_nom.tooltip_text = "Repris dans l'identifiant du run (minuscules, chiffres, tirets, 24 caractères).
+Vide : tiré des réglages, par exemple async-llm-60ag-grande."
+	_nom.custom_minimum_size.x = 190
+	gauche.add_child(_ligne("Nom du run", _nom))
 	var v: Dictionary = p.get("ville", {})
 	gauche.add_child(_section("Ville"))
 	var tailles := ["auto"]
@@ -217,7 +227,9 @@ func remplir(p: Dictionary) -> void:
 
 func repartir(total: int) -> void:
 	## Répartit `total` agents entre les rôles au prorata de la configuration de base (plus forts
-	## restes) ; les rôles uniques (météo, marque concurrente) gardent leur valeur.
+	## restes) ; les rôles uniques (météo, marque concurrente) gardent leur valeur. Un rôle présent
+	## dans la base garde au moins un agent quand le total le permet (2 déc. : à 60 agents, le
+	## responsable de marque, seul sur 120, tombait à zéro).
 	var fixes := 0
 	var ajustables: Array = []
 	var poids := 0
@@ -234,15 +246,30 @@ func repartir(total: int) -> void:
 		var w: float = float(r["nombre"]) if poids > 0 else 1.0
 		var exact: float = reste * w / (poids if poids > 0 else ajustables.size())
 		var n := mini(int(floor(exact)), int(r["max"]))
-		parts.append([r["role"], n, exact - floor(exact), int(r["max"])])
+		# [rôle, nombre, reste de l'arrondi, maximum, présent dans la base, déjà relevé à 1]
+		parts.append([r["role"], n, exact - floor(exact), int(r["max"]), int(r["nombre"]) > 0, false])
 		attribues += n
+	var presents := parts.filter(func(x): return x[4]).size()
+	if presents <= reste:
+		for part in parts:
+			if part[4] and part[1] == 0:
+				part[1] = 1
+				part[5] = true
+				attribues += 1
 	parts.sort_custom(func(a, b): return a[2] > b[2])
 	for part in parts:
 		if attribues >= reste:
 			break
-		if part[1] < part[3]:
+		if part[1] < part[3] and not part[5]:
 			part[1] += 1
 			attribues += 1
+	while attribues > reste:  # les rôles relevés à 1 sont pris sur les plus nombreux
+		var plus_grand: Array = parts[0]
+		for part in parts:
+			if part[1] > plus_grand[1]:
+				plus_grand = part
+		plus_grand[1] -= 1
+		attribues -= 1
 	_en_cours = true
 	for part in parts:
 		_roles[part[0]].value = part[1]
@@ -270,6 +297,7 @@ func demande() -> Dictionary:
 		"moteur": _moteur.get_item_metadata(_moteur.selected),
 		"duree_jours": int(_duree.value),
 		"graine": int(_graine.value),
+		"nom": _nom.text.strip_edges(),  # vide : le pont le tire des réglages
 	}
 
 
