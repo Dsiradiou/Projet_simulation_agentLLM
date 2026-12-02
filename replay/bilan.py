@@ -82,9 +82,10 @@ def bilan_depuis(events: list[ev.Envelope], population: int) -> dict:
                 par_nature[nature.value] = par_nature.get(nature.value, 0) + 1
                 if nature is ev.NatureIncident.VIOLATION_TEMPORELLE:
                     bilan.violations_temporelles += 1
-                elif not event.caused_by:
+                elif not event.caused_by and event.payload.agent_id is not None:
                     # Les incidents d'une décision publiée la citent ; sans cause, l'agent a été
-                    # déclenché mais n'a rien produit (panne ou décision mal formée).
+                    # déclenché mais n'a rien produit (panne ou décision mal formée). Un incident
+                    # de l'orchestrateur (sans agent, ex. mémoire collective) n'ôte aucune décision.
                     echecs.add((event.payload.agent_id, jour(event.sim_time_occurred)))
     bilan.decisions_conservees = population * bilan.jours - bilan.decisions - len(echecs)
     bilan.duree_llm_s = round(bilan.duree_llm_s, 3)

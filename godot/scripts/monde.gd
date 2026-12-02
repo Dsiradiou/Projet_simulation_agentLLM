@@ -178,13 +178,13 @@ func _sur_message(d: Dictionary) -> void:
 			_instantane(d)
 		"pont.nouveau_run":
 			_vider()
-			_duree_jours = int(d.get("duree_jours", 0))
+			_duree_jours = _entier(d.get("duree_jours"))
 			_mode = "en direct"
 			ui.ajouter_au_fil("[b]Nouveau run[/b] %s" % d.get("run_id", ""))
 		"pont.rejeu":
 			_vider()
 			_reconstruire([])  # un run sans plan a les sept zones d'origine
-			_duree_jours = int(d.get("duree_jours", 0))
+			_duree_jours = _entier(d.get("duree_jours"))
 			_mode = "rejeu de %s" % d.get("run_id", "")
 			ui.mode_rejeu(true)
 			ui.ajouter_au_fil("[b]Rejeu[/b] de %s (%d événements, aucun appel LLM)" % [d.get("run_id", ""), d.get("evenements", 0)])
@@ -256,13 +256,18 @@ func _quand(d: Dictionary) -> String:
 	return "[color=#8fa6c4]J%d %02d:%02d[/color]  " % [m / 1440 + 1, (m % 1440) / 60, m % 60]
 
 
+func _entier(v) -> int:
+	## Le pont envoie null quand il ne connaît pas la valeur (aucun run en cours, manifeste absent).
+	return 0 if v == null else int(v)
+
+
 func _instantane(d: Dictionary) -> void:
 	_vider()
 	_reconstruire(d.get("lieux", []), _geographie(d.get("ville")))
 	_mode = "en direct"
 	ui.mode_rejeu(false)
 	var run = d.get("run")
-	_duree_jours = int(d.get("duree_jours", 0))
+	_duree_jours = _entier(d.get("duree_jours"))
 	if _menu_au_demarrage:
 		_menu_au_demarrage = false
 		if run == null or not str(run.get("statut", "")) in ["en_cours", "pause"]:

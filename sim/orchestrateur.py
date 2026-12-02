@@ -976,13 +976,15 @@ class Orchestrateur:
         }
 
     async def _publier(self, event: Envelope) -> None:
+        if self._tampon is not None:  # journée asynchrone : publiée à sa fin, dans l'ordre
+            self._tampon.append(event)
+            return
+        # Retenu au moment où il est vraiment publié : un événement mis en tampon repasse ici à
+        # la fin de la journée asynchrone, et ne doit compter qu'une fois.
         if self.collectif is not None and isinstance(
             event, AgentMessage | AgentDecision | Disturbance
         ):
             self._publics_du_jour.append(event)
-        if self._tampon is not None:  # journée asynchrone : publiée à sa fin, dans l'ordre
-            self._tampon.append(event)
-            return
         await self.publisher.publish(event)
 
     async def _incidents_agent(

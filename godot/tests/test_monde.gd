@@ -19,6 +19,13 @@ func _initialize() -> void:
 		{"agent_id": "pharmacien_01", "role": "pharmacien", "palier": "grand", "zone": "pharmacie", "sens": "efficace", "porteur": "1"},
 		{"agent_id": "sceptique_01", "role": "sceptique", "palier": "petit", "zone": "plage", "sens": "", "porteur": "0"},
 	]
+	# Sans run en cours, le pont envoie duree_jours: null (1er déc. : int(null) arrêtait l'instantané
+	# avant l'ouverture du menu et l'application de la météo).
+	monde._menu_au_demarrage = false  # pas de menu (il interrogerait le pont)
+	monde._sur_message({"type": "pont.instantane", "run": null, "duree_jours": null, "meteo": {"conditions": "nuageux", "temperature_c": 22.0, "indice_uv": 4}, "agents": [], "zones": {}, "perturbations": []})
+	verifier(monde._duree_jours == 0 and monde._meteo.begins_with("22 °C"), "un instantané sans durée va jusqu'au bout")
+	monde._sur_message({"type": "pont.nouveau_run", "run_id": "r0", "duree_jours": null})
+	verifier(monde._mode == "en direct", "un nouveau run sans durée est pris en compte")
 	monde._sur_message({"type": "pont.instantane", "run": {"run_id": "r", "statut": "en_cours", "jour": 3}, "meteo": {"conditions": "canicule", "temperature_c": 35.0, "indice_uv": 10}, "agents": agents, "zones": {}, "perturbations": []})
 	verifier(monde.habitants.size() == 2, "deux habitants après l'instantané")
 	var ph = monde.habitants["pharmacien_01"]

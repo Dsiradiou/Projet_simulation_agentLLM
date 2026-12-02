@@ -24,7 +24,7 @@ from sim.config import Config, MemoireConfig
 from sim.domaine import Action, Canal, Sens, Zone, debut_du_jour
 from sim.orchestrateur import Orchestrateur
 from tests.test_indicateurs import _decision
-from tests.test_orchestrateur import RUN, AgentScripte, Recorder, config, decision
+from tests.test_orchestrateur import RUN, AgentScripte, Recorder, config, config_async, decision
 from tests.test_rag import CONFIG, MONDE, _embeddeur, _message, _perception
 from tests.test_regles import _run_c0
 
@@ -365,6 +365,53 @@ def test_agent_reads_collective_memory_and_the_control_run_writes_none() -> None
         orch = Orchestrateur(cfg, RUN, agents, [], Recorder(), collectif=consigne)
         asyncio.run(orch.executer(2))
         assert bool(consigne.faits) is diffusion  # témoin B3 : mémoire collective vide
+
+
+class _ConsigneStricte:
+    """Comme ChromaDB : un lot qui contient deux fois le même identifiant est refusé en entier."""
+
+    def __init__(self, panne: bool = False) -> None:
+        self.faits: list = []
+        self.panne = panne
+
+    async def consigner(self, faits) -> int:
+        sources = [f.source for f in faits]
+        if self.panne or len(sources) != len(set(sources)):
+            raise RuntimeError(f"identifiants en double : {sources}")
+        self.faits += faits
+        return len(faits)
+
+
+def _bavards() -> list[AgentScripte]:
+    def parle(agent: AgentScripte, perception: Perception) -> Decision:
+        return replace(decision(agent), messages=(MessageIntent(Canal.ZONE, "Vaelys sent bon."),))
+
+    return [AgentScripte(f"sceptique_0{i}", Role.SCEPTIQUE, parle, toujours=True) for i in (1, 2)]
+
+
+def test_async_day_records_each_public_fact_once() -> None:
+    # Bug du 1er déc. : en asynchrone, un événement mis en tampon repassait par la publication en
+    # fin de journée et entrait deux fois dans la mémoire collective (lot refusé chaque soir).
+    for cfg in (config(), config_async(0.001)):
+        consigne = _ConsigneStricte()
+        orch = Orchestrateur(cfg, RUN, _bavards(), [], Recorder(), collectif=consigne)
+        bilan = asyncio.run(orch.executer(2))
+        assert bilan.incidents == 0, cfg.simulation.mode
+        assert any(":resume:" not in f.source for f in consigne.faits)  # les propos y sont
+        (resume,) = [f for f in consigne.faits if f.source == "collectif:j1:resume:plage"]
+        assert "2 avis donnés" in resume.texte  # chaque avis compté une fois
+
+
+def test_an_orchestrator_incident_removes_no_decision_from_the_replayed_bilan() -> None:
+    for cfg in (config(), config_async(0.001)):
+        recorder = Recorder()
+        orch = Orchestrateur(
+            cfg, RUN, _bavards(), [], recorder, collectif=_ConsigneStricte(panne=True)
+        )
+        bilan = asyncio.run(orch.executer(2))
+        assert bilan.incidents == 2  # un par soir, publié par l'orchestrateur (sans agent)
+        live = {k: getattr(bilan, k) for k in COMPARABLES}
+        assert bilan_depuis(recorder.events, population=2) == live, cfg.simulation.mode
 
 
 # --- sens partagé sans les agents qui ont oublié ------------------------------------------
