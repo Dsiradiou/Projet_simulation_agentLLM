@@ -153,6 +153,27 @@ def test_replay_and_recorded_bilan_agree(tmp_path: Path) -> None:
     assert "decisions" in verifier("run_b", charger("run_b", tmp_path), tmp_path)
 
 
+@pytest.mark.parametrize(("version", "ecarts"), [("1.4", set()), ("1.5", {"prompts_reduits"})])
+def test_prompt_reductions_are_only_checked_when_events_carry_them(
+    tmp_path: Path, version: str, ecarts: set[str]
+) -> None:
+    config, events, _ = _run_en_memoire(2)
+    write_manifest(RunInfo("run_c", 42, "test", datetime.now(UTC)), config, tmp_path)
+    events = [
+        e.model_copy(update={"schema_version": version}) if isinstance(e, ev.AgentDecision) else e
+        for e in _avec_run_id(events, "run_c")
+    ]
+    manifeste = json.loads((tmp_path / "run_c" / "manifest.json").read_text(encoding="utf-8"))
+    bilan = bilan_depuis(events, population_agents(manifeste))
+    bilan["prompts_reduits"] += 3  # compté pendant le run, absent des événements
+    chemin = tmp_path / "run_c" / "bilan.json"
+    chemin.write_text(json.dumps(bilan), encoding="utf-8")
+    assert set(verifier("run_c", events, tmp_path)) == ecarts
+    # Les autres compteurs restent vérifiés, quel que soit l'âge du run.
+    chemin.write_text(json.dumps({**bilan, "messages": bilan["messages"] + 1}), encoding="utf-8")
+    assert set(verifier("run_c", events, tmp_path)) == ecarts | {"messages"}
+
+
 def test_missing_history_is_reported(tmp_path: Path) -> None:
     with pytest.raises(HistoriqueAbsent):
         charger("inconnu", tmp_path)

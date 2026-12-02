@@ -22,7 +22,7 @@ import pyarrow.parquet as pq
 
 from bus import events as ev
 from bus.producer import ordre_publication
-from replay.bilan import COMPARABLES, bilan_depuis, population_agents
+from replay.bilan import COMPARABLES, bilan_depuis, non_verifiables, population_agents
 from replay.ecrivain import dossier_evenements
 from sim.orchestrateur import Bilan
 from sim.run import RUNS_DIR
@@ -60,14 +60,18 @@ async def rejouer(
 
 def verifier(run_id: str, events: list[ev.Envelope], runs_dir: Path = RUNS_DIR) -> dict:
     """Écarts entre le bilan enregistré à la fin du run et celui recalculé depuis l'historique.
-    Un dictionnaire vide signifie un rejeu fidèle."""
+    Un dictionnaire vide signifie un rejeu fidèle. Les compteurs que les événements d'un ancien run
+    ne portent pas sont laissés de côté (`replay.bilan.non_verifiables`)."""
     manifeste = json.loads((runs_dir / run_id / "manifest.json").read_text(encoding="utf-8"))
     enregistre = json.loads((runs_dir / run_id / "bilan.json").read_text(encoding="utf-8"))
     recalcule = bilan_depuis(events, population_agents(manifeste))
     # Un compteur ajouté après le run (étape 15 : informations manquées) vaut sa valeur initiale.
     defaut = Bilan()
+    ignores = non_verifiables(events)
     ecarts = {}
     for k in COMPARABLES:
+        if k in ignores:
+            continue
         valeur = enregistre.get(k, getattr(defaut, k))
         if valeur != recalcule[k]:
             ecarts[k] = {"enregistre": valeur, "rejeu": recalcule[k]}
@@ -96,8 +100,13 @@ def main() -> None:
         sys.stdout.reconfigure(encoding="utf-8")
     try:
         if args.verifier:
-            ecarts = verifier(args.run_id, charger(args.run_id))
+            events = charger(args.run_id)
+            ecarts = verifier(args.run_id, events)
             print("Rejeu fidèle : bilan identique." if not ecarts else f"Écarts : {ecarts}")
+            if ignores := non_verifiables(events):
+                print(
+                    f"Non vérifiés (décisions antérieures à la version 1.5) : {', '.join(ignores)}"
+                )
             sys.exit(1 if ecarts else 0)
         asyncio.run(_afficher(args.run_id, args.vitesse, lambda s: print(s, flush=True)))
     except HistoriqueAbsent as exc:

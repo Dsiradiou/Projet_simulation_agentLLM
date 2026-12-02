@@ -319,6 +319,8 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   seuil d'oubli 0,15 (hystérésis, plus de sauts autour du seuil), habituation aux expositions
   ambiantes répétées (rayon, porteurs vus), renforts réduits. Découverte médiane au jour 14 en C0 ;
   l'oubli reste rare tant que l'adoption sature (un porteur n'oublie pas).
+- Poids du score gardés (décidé le 2 déc.) après calibrage hors ligne sur un run C1 : aucun autre jeu ne fait
+  nettement mieux sans annuler la rétention et l'importance (`docs/mesures/calibrage-memoire_2026-12-02_1446.md`).
 - Premier contact (X2, décidé le 10 nov.) : `agents.innovateurs` (0,1) ; parmi les rôles LLM, les
   seuils d'adoption les plus bas peuvent acheter dès la première décision, les autres non (schéma
   JSON sans « acheter » ni « appliquer », phrase du prompt, repli et baseline C0 alignés). Mêmes

@@ -68,8 +68,7 @@
 
 <h1>Présentation technique</h1>
 <p class="sous">Architecture, choix techniques et chemin des données</p>
-<p class="meta">Projet Mondes vivants, sujet 04 ÉPHÉMÈRE · 5A IABD, EIGSI Casablanca · 2 décembre 2026 ·
-état du code : commit <code>d88f9bd</code></p>
+<p class="meta">Projet Mondes vivants, sujet 04 ÉPHÉMÈRE · 5A IABD, EIGSI Casablanca · 2 décembre 2026</p>
 
 <p>Le système simule un été de 90 jours dans une ville fictive, où 120 acteurs découvrent, adoptent ou
 abandonnent une crème solaire inventée. 84 de ces acteurs décident avec un modèle de langage (LLM), 36
@@ -494,10 +493,10 @@ source, qui reçoivent chacun un score :</p>
   <li><strong>Proximité :</strong> un proche compte plus qu'un compte suivi, qui compte plus qu'un inconnu du même lieu.</li>
   <li><strong>A, la notoriété :</strong> un agent qui a oublié le produit n'en retrouve rien.</li>
 </ul>
-<p>Les poids valent 1, sauf ε (0,5). Ce sont des valeurs de départ.
+<p>Les poids valent 1, sauf ε (0,5). Ces valeurs ont été gardées après calibrage.
 Un run enregistre tous les candidats notés, puis <code>rag.calibrage</code> les reclasse sous d'autres poids sans rappeler
-de modèle. Premier résultat, sur un run : la nouveauté est le poids le plus utile. Sans elle, 33 % des textes montrés
-avaient déjà été vus dans la semaine, contre 8 %.</p>
+de modèle. Résultat, sur un run : la nouveauté est le poids le plus utile. Sans elle, 33 % des textes montrés
+avaient déjà été vus dans la semaine, contre 8 %. Aucun autre réglage ne fait nettement mieux sans annuler l'effet de l'oubli.</p>
 <p><strong>Le budget du prompt.</strong> Le contexte de 2 048 tokens laisse environ 3 300 caractères au prompt du jour,
 une fois retirées la consigne de rôle et la place de la réponse. Au-delà, Ollama couperait le début du prompt, donc la
 consigne. L'agent retire alors lui-même les éléments les moins bien notés, dans un ordre fixe et avec un plancher par
@@ -648,9 +647,9 @@ bilan à partir des événements et le compare à celui que l'orchestrateur avai
   la relance est comptée dans le bilan.</li>
   <li><strong>Pas de haute disponibilité.</strong> Un seul broker Kafka, sans réplication, et un Redis sans persistance :
   c'est un choix assumé pour une machine unique.</li>
-  <li><strong>La vérification du rejeu signale deux écarts sur les runs d'avant le 2 décembre.</strong> Les compteurs de
-  réduction du prompt ne sont dans les événements que depuis la version 1.5 de <code>agent.decision</code>. Les autres
-  compteurs sont identiques sur les trois runs vérifiés.</li>
+  <li><strong>Deux compteurs ne se vérifient pas sur les anciens runs.</strong> Les réductions du prompt ne sont dans les
+  événements que depuis la version 1.5 de <code>agent.decision</code>. Pour les runs antérieurs, <code>--verifier</code> les
+  laisse de côté et le signale.</li>
   <li><strong>Les chiffres de cette section viennent d'un seul run.</strong> Les campagnes à cinq graines par
   configuration restent à faire.</li>
 </ul>

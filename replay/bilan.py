@@ -42,6 +42,22 @@ COMPARABLES = (
     "cout_par_modele",
 )
 
+# Compteurs recalculés depuis `retraits`, publié avec chaque décision LLM depuis agent.decision 1.5.
+# Les runs antérieurs les ont parfois dans leur bilan (comptés par l'agent), jamais dans leurs
+# événements : le rejeu ne peut pas les vérifier.
+COMPTEURS_RETRAITS = ("prompts_reduits", "retraits_prompt")
+VERSION_RETRAITS = (1, 5)
+
+
+def non_verifiables(events: list[ev.Envelope]) -> tuple[str, ...]:
+    """Compteurs que les événements de ce run, trop anciens, ne permettent pas de recalculer."""
+    anciens = any(
+        isinstance(e, ev.AgentDecision)
+        and tuple(map(int, e.schema_version.split("."))) < VERSION_RETRAITS
+        for e in events
+    )
+    return COMPTEURS_RETRAITS if anciens else ()
+
 
 def population_agents(manifeste: dict) -> int:
     """Nombre d'agents du run (la météo est un acteur du monde, pas un agent)."""

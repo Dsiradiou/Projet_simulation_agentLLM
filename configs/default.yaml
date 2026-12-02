@@ -194,7 +194,8 @@ rag:
   # Mémoire sélective (décidée par le binôme le 4 nov.) : après les filtres durs (date, rôle,
   # auteur, portée sociale, déjà dans la perception), chaque candidat reçoit
   # score = [α·pertinence + β·rétention + γ·importance + δ·nouveauté + ε·proximité
-  #          − λ·L·redondance] × accès, chaque terme entre 0 et 1. Valeurs de départ, à calibrer.
+  #          − λ·L·redondance] × accès, chaque terme entre 0 et 1. Poids gardés
+  # après calibrage (2 déc., docs/mesures/calibrage-memoire_2026-12-02_1446.md).
   memoire:
     candidats: 10            # candidats par source, avant le score
     demi_vie_jours: 7        # rétention d'un souvenir banal : 0,5 à 7 jours de son dernier rappel
