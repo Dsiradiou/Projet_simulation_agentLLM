@@ -414,6 +414,26 @@ def test_an_orchestrator_incident_removes_no_decision_from_the_replayed_bilan() 
         assert bilan_depuis(recorder.events, population=2) == live, cfg.simulation.mode
 
 
+def test_prompt_reductions_are_published_and_rebuilt_by_the_replay() -> None:
+    # agent.decision 1.5 : ce que la réduction du prompt a retiré est publié avec la décision ;
+    # le bilan le compte, et le rejeu le recalcule à l'identique (suivi avant les campagnes).
+    def reduit(agent: AgentScripte, perception: Perception) -> Decision:
+        n = perception.jour % 2  # un jour sur deux, le prompt a débordé
+        return decision(agent, retraits=ev.Retraits(collectif=n, souvenir=2 * n))
+
+    for cfg in (config(), config_async(0.001)):
+        recorder = Recorder()
+        agents = [AgentScripte(f"sceptique_0{i}", Role.SCEPTIQUE, reduit, toujours=True)
+                  for i in (1, 2)]  # fmt: skip
+        bilan = asyncio.run(Orchestrateur(cfg, RUN, agents, [], recorder).executer(3))
+        assert bilan.prompts_reduits == 4, cfg.simulation.mode  # jours 1 et 3, deux agents
+        assert bilan.retraits_prompt == {"collectif": 4, "souvenir": 8}
+        publiees = [e for e in recorder.events if isinstance(e, ev.AgentDecision)]
+        assert all(e.schema_version == "1.5" and e.payload.retraits for e in publiees)
+        live = {k: getattr(bilan, k) for k in COMPARABLES}
+        assert bilan_depuis(recorder.events, population=2) == live
+
+
 # --- sens partagé sans les agents qui ont oublié ------------------------------------------
 
 

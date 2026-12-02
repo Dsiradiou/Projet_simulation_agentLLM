@@ -9,7 +9,6 @@ import platform
 import random
 import re
 import subprocess
-from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import metadata
@@ -157,6 +156,23 @@ def main() -> None:
 
 class OllamaIndisponible(RuntimeError):
     """Ollama ne répond pas, ou un modèle de la configuration n'est pas téléchargé."""
+
+
+FICHIER_CANDIDATS = "candidats.parquet"
+POOLS = ("passages", "souvenirs", "collectif")
+
+
+def ecrire_journal_candidats(lignes: list[dict], chemin: Path) -> int:
+    """Journal des candidats notés (`rag.memoire.journal`), trié pour être stable d'un run à
+    l'autre : jour, agent, source, rang."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    lignes = sorted(
+        lignes, key=lambda x: (x["jour"], x["agent_id"], POOLS.index(x["pool"]), x["rang"])
+    )
+    pq.write_table(pa.Table.from_pylist(lignes), chemin)
+    return len(lignes)
 
 
 async def _recuperateur(config: Config, host: str, run: RunInfo) -> "Recuperateur":
@@ -349,12 +365,6 @@ async def executer_run(
     resume["indicateurs_enregistres"] = ecrivain.recus_de[PRODUCTEUR]
     # Injections et commandes du pont.
     resume["evenements_externes"] = ecrivain.recus - enregistres - ecrivain.recus_de[PRODUCTEUR]
-    # Prompts ramenés sous le budget du contexte (étape 12) : état des agents, pas des événements.
-    resume["prompts_reduits"] = sum(getattr(a, "prompts_reduits", 0) for a in agents)
-    retraits: Counter[str] = Counter()  # ce que la réduction a retiré (étape 15 ter)
-    for a in agents:
-        retraits.update(getattr(a, "retraits_par_nature", {}))
-    resume["retraits_prompt"] = dict(sorted(retraits.items()))
     recuperateurs = {
         id(a.recuperateur): a.recuperateur for a in agents if getattr(a, "recuperateur", None)
     }
@@ -362,6 +372,10 @@ async def executer_run(
         (recuperateur,) = recuperateurs.values()
         resume["embeddings_appels"] = recuperateur.corpus.embeddeur.appels
         resume["embeddings_relances"] = recuperateur.corpus.embeddeur.relances
+        if recuperateur.config.memoire.journal:  # calibrage des poids (`rag.calibrage`)
+            resume["candidats_journalises"] = ecrire_journal_candidats(
+                recuperateur.journal(), runs_dir / run.run_id / FICHIER_CANDIDATS
+            )
     (runs_dir / run.run_id / "bilan.json").write_text(
         json.dumps(resume, ensure_ascii=False, indent=2), encoding="utf-8"
     )

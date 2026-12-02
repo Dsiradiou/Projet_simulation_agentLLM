@@ -19,6 +19,7 @@ from bus.events import (
     Motif,
     NatureIncident,
     NatureSouvenir,
+    Retraits,
     WeatherPayload,
 )
 from sim.config import DeclencheursConfig
@@ -94,6 +95,7 @@ class Decision:
     caused_by: tuple[UUID, ...] = field(default=())  # événements de la perception utilisés
     incidents: tuple[IncidentAgent, ...] = ()
     sources: tuple[str, ...] = ()  # passages du corpus et souvenirs montrés au modèle (RAG)
+    retraits: Retraits | None = None  # agents LLM : ce que la réduction du prompt a retiré
     souvenirs: tuple[SouvenirRetenu, ...] = ()  # ce que l'agent a retenu (étape 16)
 
 

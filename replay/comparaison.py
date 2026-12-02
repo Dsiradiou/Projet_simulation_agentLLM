@@ -2,7 +2,7 @@
 
 Pour chaque run : la courbe des porteurs jour par jour (dernière décision de chaque agent), le
 pic (jour et hauteur), le déclin depuis le pic, la répartition des sens en fin de run (toute la
-population, et les seuls rôles LLM : X10), et le coût.
+population, et les seuls rôles LLM : X10), le coût et la part des prompts réduits.
 Plusieurs runs d'une même configuration (graines différentes) sont résumés par leur moyenne et
 leur écart-type jour par jour (E2 : dispersion entre runs).
 
@@ -40,6 +40,15 @@ class Courbe:
     appels_llm: int = 0
     duree_s: float = 0.0
     messages: int = 0
+    decisions_llm: int = 0  # une par appel réussi ou repli (relances non comptées)
+    prompts_reduits: int | None = None  # None : bilan sans ce compteur
+
+    @property
+    def part_reduits(self) -> str:
+        """Part des décisions LLM dont le prompt a été réduit pour tenir dans le contexte."""
+        if self.prompts_reduits is None or not self.decisions_llm:
+            return "—"
+        return f"{100 * self.prompts_reduits / self.decisions_llm:.0f} %"
 
     @property
     def pic(self) -> tuple[int, int]:
@@ -89,6 +98,8 @@ def courbes(
                 appels_llm=bilan.get("appels_llm", 0),
                 duree_s=bilan.get("duree_reelle_s", 0.0),
                 messages=bilan.get("messages", 0),
+                decisions_llm=bilan.get("appels_llm", 0) - bilan.get("relances", 0),
+                prompts_reduits=bilan.get("prompts_reduits"),
                 monde=version_du_monde(manifeste),
             )
         )
@@ -112,8 +123,8 @@ def rapport(liste: list[Courbe], titre: str) -> str:
     lignes += [
         "| Run | Configuration | Agents | Pic (jour, porteurs) | Déclin depuis le pic | Fin : "
         "efficace / tendance / banal / dépassé | Dont rôles LLM | Messages | Appels LLM "
-        "| Durée (s) |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Prompts réduits | Durée (s) |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for c in liste:
         jour, hauteur = c.pic
@@ -121,7 +132,8 @@ def rapport(liste: list[Courbe], titre: str) -> str:
         sens_llm = " / ".join(str(c.sens_fin_llm[s]) for s in SENS)
         lignes.append(
             f"| `{c.run_id}` | {c.configuration} | {c.agents} | J{jour}, {hauteur} | "
-            f"{c.declin} | {sens} | {sens_llm} | {c.messages} | {c.appels_llm} | {c.duree_s:.0f} |"
+            f"{c.declin} | {sens} | {sens_llm} | {c.messages} | {c.appels_llm} | "
+            f"{c.part_reduits} | {c.duree_s:.0f} |"
         )
     lignes += [
         "",

@@ -32,6 +32,8 @@ COMPARABLES = (
     "redecouvertes",
     "souvenirs",
     "bilans_semaine",
+    "prompts_reduits",
+    "retraits_prompt",
     "relances",
     "replis",
     "tokens_entree",
@@ -58,6 +60,7 @@ def bilan_depuis(events: list[ev.Envelope], population: int) -> dict:
                 bilan.informations_manquees += event.payload.informations_manquees
             case ev.AgentDecision():
                 bilan.decisions += 1
+                bilan.compter_retraits(event.payload.retraits)
                 if event.payload.appel_llm:
                     bilan.compter_appel(event.payload.appel_llm)
                 if event.payload.moteur is ev.Moteur.REPLI:

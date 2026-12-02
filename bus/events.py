@@ -116,7 +116,7 @@ class Perturbation(StrEnum):
 VERSIONS_1_1 = Literal["1.0", "1.1"]
 VERSIONS_1_2 = Literal["1.0", "1.1", "1.2"]
 VERSIONS_1_3 = Literal["1.0", "1.1", "1.2", "1.3"]
-VERSIONS_1_4 = Literal["1.0", "1.1", "1.2", "1.3", "1.4"]
+VERSIONS_1_5 = Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]
 
 
 class ClockStepPayload(_Strict):
@@ -304,6 +304,20 @@ class LlmCall(_Strict):
     tentatives: PositiveInt = 1
 
 
+class Retraits(_Strict):
+    """Ce que la réduction du prompt a retiré pour tenir dans le contexte du modèle (version 1.5
+    d'agent.decision) : messages, faits publics, souvenirs et passages du corpus."""
+
+    message: NonNegativeInt = 0
+    collectif: NonNegativeInt = 0
+    souvenir: NonNegativeInt = 0
+    passage: NonNegativeInt = 0
+
+    @property
+    def total(self) -> int:
+        return self.message + self.collectif + self.souvenir + self.passage
+
+
 class AgentDecisionPayload(_Strict):
     action: Action
     sens: Sens
@@ -325,21 +339,27 @@ class AgentDecisionPayload(_Strict):
     lassitude: float | None = Field(
         default=None, ge=0, le=1, description="Lassitude L au moment de décider (version 1.4)."
     )
+    retraits: Retraits | None = Field(
+        default=None,
+        description="Éléments retirés du prompt pour tenir dans le contexte (version 1.5, agents "
+        "LLM ; tous à 0 quand le prompt tenait).",
+    )
 
 
 class AgentDecision(Envelope):
     TOPIC = Topic.AGENT_DECISIONS
     DESCRIPTION = "Décision d'un agent : action, sens attribué au produit, justification (D2)."
     type: Literal["agent.decision"] = "agent.decision"
-    # 1.1 : motif ; 1.2 : sources ; 1.3 : flacon vide ; 1.4 : relance, redécouverte, A et L
-    schema_version: VERSIONS_1_4 = "1.4"
+    # 1.1 : motif ; 1.2 : sources ; 1.3 : flacon vide ; 1.4 : relance, redécouverte, A et L ;
+    # 1.5 : retraits du prompt
+    schema_version: VERSIONS_1_5 = "1.5"
     payload: AgentDecisionPayload
 
     @model_validator(mode="after")
     def _check_engine(self) -> Self:
         p = self.payload
-        if p.moteur is Moteur.REGLE and (p.palier or p.appel_llm):
-            raise ValueError("un agent à règles n'a ni palier ni appel LLM")
+        if p.moteur is Moteur.REGLE and (p.palier or p.appel_llm or p.retraits):
+            raise ValueError("un agent à règles n'a ni palier, ni appel LLM, ni prompt")
         if p.moteur is not Moteur.REGLE and p.palier is None:
             raise ValueError("une décision d'agent LLM indique son palier")
         if p.moteur is Moteur.LLM and p.appel_llm is None:

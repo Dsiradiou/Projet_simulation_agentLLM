@@ -86,6 +86,7 @@ from bus.events import (
     NatureIncident,
     NatureSouvenir,
     Notoriete,
+    Retraits,
     VillePayload,
     Weather,
     WeatherPayload,
@@ -138,6 +139,10 @@ class Bilan:
     # Mémoire des agents LLM (étape 16) : publiée en agent.souvenir.
     souvenirs: int = 0  # épisodes, un par décision LLM réussie
     bilans_semaine: int = 0  # consolidation hebdomadaire par règle
+    # Réduction du prompt (agent.decision 1.5) : décisions LLM dont le prompt a été réduit, et ce
+    # qui a été retiré, par nature (message, collectif, souvenir, passage).
+    prompts_reduits: int = 0
+    retraits_prompt: dict[str, int] = field(default_factory=dict)
     # Commerce (étape 13) : état du monde, pas recalculé par le rejeu (voir replay.bilan).
     achats: int = 0
     achats_manques: int = 0
@@ -159,6 +164,14 @@ class Bilan:
             self.oublis += 1
         else:
             self.redecouvertes += 1
+
+    def compter_retraits(self, retraits: Retraits | None) -> None:
+        if retraits is None or not retraits.total:
+            return
+        self.prompts_reduits += 1
+        for nature, n in retraits.model_dump().items():
+            if n:
+                self.retraits_prompt[nature] = self.retraits_prompt.get(nature, 0) + n
 
     def compter_souvenir(self, nature: NatureSouvenir) -> None:
         if nature is NatureSouvenir.BILAN:
@@ -853,6 +866,7 @@ class Orchestrateur:
                     sources=decision.sources,
                     notoriete=agent.produit.notoriete if agent.produit else None,
                     lassitude=agent.produit.lassitude if agent.produit else None,
+                    retraits=decision.retraits,
                 ),
             )
             suites = self._suites(agent, decision, event.event_id, t)
@@ -885,6 +899,7 @@ class Orchestrateur:
             self.bilan.compter_souvenir(souvenir.payload.nature)
         agent.noter_decision(decision, perception)
         self.bilan.decisions += 1
+        self.bilan.compter_retraits(decision.retraits)
         if agent.motif is not None:
             par_motif = self.bilan.declenchements
             par_motif[agent.motif.value] = par_motif.get(agent.motif.value, 0) + 1

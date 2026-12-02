@@ -29,7 +29,7 @@ from bus.events import Disturbance, NatureSouvenir
 from llm.sortie import MOT_DU_SENS
 from rag.base import BaseCorpus, Memoires, Passage
 from rag.collectif import MemoireCollective
-from rag.selection import Candidat, Historique, choisir
+from rag.selection import Candidat, Historique, Termes, choisir, doublons
 from sim.config import MondeConfig, RagConfig
 from sim.domaine import Action, Sens, type_de_lieu
 
@@ -166,6 +166,56 @@ def bilan_de_semaine(numero: int, traces: list[Trace], monde: MondeConfig) -> tu
     return " ".join(parties), max(t.importance for t in traces)
 
 
+def _lignes_journal(
+    agent_id: str,
+    role: Role,
+    perception: Perception,
+    pool: str,
+    k: int,
+    candidats: list[Candidat],
+    notes: list[tuple[Candidat, Termes]],
+    choisis: list[Candidat],
+    seuil_doublon: float,
+) -> list[dict]:
+    """Une ligne par candidat noté (journal des candidats, calibrage des poids) : ses termes,
+    son rang, s'il a été choisi, et les candidats du même lot qu'il double."""
+    voisins: dict[str, list[str]] = {c.passage.source: [] for c in candidats}
+    for i, j in doublons(candidats, seuil_doublon):
+        a, b = candidats[i].passage.source, candidats[j].passage.source
+        voisins[a].append(b)
+        voisins[b].append(a)
+    retenus = {c.passage.source for c in choisis}
+    lignes = []
+    for rang, (c, t) in enumerate(notes, start=1):
+        p = c.passage
+        lignes.append(
+            {
+                "jour": perception.jour,
+                "agent_id": agent_id,
+                "role": role.value,
+                "pool": pool,
+                "quota": k,
+                "element": p.source,
+                "element_jour": p.jour,
+                "nature": p.type,
+                "pertinence": t.pertinence,
+                "retention": t.retention,
+                "importance": t.importance,
+                "nouveaute": t.nouveaute,
+                "proximite": t.proximite,
+                "redondance": t.redondance,
+                "lassitude": perception.lassitude,
+                "acces": perception.notoriete,
+                "score": p.score,
+                "rang": rang,
+                "choisi": p.source in retenus,
+                "montre": None,  # connu après la réduction du prompt (`retenir`)
+                "doublons": sorted(voisins[p.source]),
+            }
+        )
+    return lignes
+
+
 def _par_jour(choisis: list[Candidat]) -> tuple[Passage, ...]:
     return tuple(sorted((c.passage for c in choisis), key=lambda p: (p.jour, p.source)))
 
@@ -187,6 +237,10 @@ class Recuperateur:
         self._historiques: dict[str, Historique] = {}  # ce qui a été montré à chaque agent
         self._candidats: dict[str, dict[str, Candidat]] = {}  # derniers choix de chaque agent
         self._traces: dict[str, list[Trace]] = {}  # décisions pas encore consolidées
+        # Journal des candidats (`memoire.journal`) : lignes closes, et lignes de la décision en
+        # cours de chaque agent, qui attendent de savoir ce que le prompt a gardé.
+        self._journal: list[dict] = []
+        self._journal_en_cours: dict[str, list[dict]] = {}
 
     async def consolider(self, agent_id: str, jour: int) -> tuple[SouvenirRetenu, ...]:
         """Bilan de chaque semaine terminée avant `jour` où l'agent a décidé (M6), daté de son
@@ -221,17 +275,39 @@ class Recuperateur:
         )
         reglage, jour = self.config.memoire, perception.jour
         historique = self._historiques.setdefault(agent_id, Historique())
+        precedent = self._journal_en_cours.pop(agent_id, None)
+        if (
+            precedent
+        ):  # décision précédente sans `retenir` (repli) : ce qui a été montré est inconnu
+            self._journal += precedent
+        en_cours: list[dict] = []
 
-        def garder(candidats: list[Candidat], k: int) -> list[Candidat]:
-            return choisir(
-                candidats, k, jour, reglage, historique, perception.lassitude, perception.notoriete
+        def garder(candidats: list[Candidat], k: int, pool: str = "passages") -> list[Candidat]:
+            notes: list[tuple[Candidat, Termes]] | None = [] if reglage.journal else None
+            choisis = choisir(
+                candidats,
+                k,
+                jour,
+                reglage,
+                historique,
+                perception.lassitude,
+                perception.notoriete,
+                notes,
             )
+            if notes:
+                en_cours.extend(
+                    _lignes_journal(
+                        agent_id, role, perception, pool, k, candidats, notes, choisis,
+                        reglage.doublon,
+                    )
+                )  # fmt: skip
+            return choisis
 
         passages = garder(self.corpus.candidats(vecteur, jour, role, reglage), self.config.passages)
         souvenirs: list[Candidat] = []
         if self.config.souvenirs:
             candidats = self.memoires.candidats(vecteur, agent_id, jour, reglage)
-            souvenirs = garder(candidats, self.config.souvenirs)
+            souvenirs = garder(candidats, self.config.souvenirs, "souvenirs")
         collectif: list[Candidat] = []
         if self.collectif is not None and self.config.collectif:
             percus = {str(x.event_id) for x in (*perception.messages, *perception.evenements)}
@@ -245,13 +321,21 @@ class Recuperateur:
                 deja_percus=percus,
                 reglage=reglage,
             )
-            collectif = garder(candidats, self.config.collectif)
+            collectif = garder(candidats, self.config.collectif, "collectif")
         self._candidats[agent_id] = {
             c.passage.source: c for c in (*passages, *souvenirs, *collectif)
         }
+        if en_cours:
+            self._journal_en_cours[agent_id] = en_cours
         return Contexte(
             tuple(c.passage for c in passages), _par_jour(souvenirs), _par_jour(collectif)
         )
+
+    def journal(self) -> list[dict]:
+        """Toutes les lignes du journal des candidats, y compris celles des décisions dont on ne
+        sait pas ce qui a été montré (`montre` vaut alors None)."""
+        reste = [ligne for lignes in self._journal_en_cours.values() for ligne in lignes]
+        return self._journal + reste
 
     async def retenir(
         self,
@@ -265,6 +349,10 @@ class Recuperateur:
         attend le bilan de sa semaine (`consolider`)."""
         candidats = self._candidats.pop(agent_id, {})
         montres = [candidats[s] for s in decision.sources if s in candidats]
+        journal = self._journal_en_cours.pop(agent_id, [])
+        for ligne in journal:
+            ligne["montre"] = ligne["element"] in decision.sources
+        self._journal += journal
         self._historiques.setdefault(agent_id, Historique()).noter(perception.jour, montres)
         self.memoires.rappeler(
             [c.passage.source for c in montres if c.passage.type == "souvenir"], perception.jour

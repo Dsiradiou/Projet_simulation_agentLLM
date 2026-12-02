@@ -282,7 +282,7 @@ def test_prompt_stays_within_the_context_budget() -> None:
     decision = asyncio.run(agent.decider(_perception(5, longs)))
     prompt = client.appels[0]["prompt"]
     assert len(prompt) <= agent.budget_caracteres()
-    assert agent.prompts_reduits == 1 and agent.retraits_prompt > 0
+    assert decision.retraits is not None and decision.retraits.total > 0  # publié (1.5)
     vus = [s for s in decision.sources if s.startswith("memoire:")]
     assert all(f"Jour {s[-1]} :" in prompt for s in vus)  # source citée = texte présent
 
@@ -306,12 +306,12 @@ def test_reduction_keeps_two_memories_and_one_passage_before_cutting_messages() 
     agent.motif = ev.Motif.MESSAGE
     decision = asyncio.run(agent.decider(_perception(5, longs)))
     assert len(client.appels[0]["prompt"]) <= agent.budget_caracteres()
-    retraits = agent.retraits_par_nature
-    assert retraits["message"] >= 3 and retraits["souvenir"] == 1 and retraits["passage"] >= 1
+    retraits = decision.retraits
+    assert retraits.message >= 3 and retraits.souvenir == 1 and retraits.passage >= 1
     souvenirs = [s for s in decision.sources if s.startswith("memoire:")]
     passages = [s for s in decision.sources if s.startswith("corpus:")]
     assert len(souvenirs) == 2  # le 3e souvenir est parti avant tout passage
-    assert len(passages) == CONFIG.rag.passages - retraits["passage"] >= 1
+    assert len(passages) == CONFIG.rag.passages - retraits.passage >= 1
 
 
 def test_memories_are_compact_and_keep_who_said_what() -> None:
@@ -379,3 +379,112 @@ def test_analysis_counts_memories_shown_against_memories_available() -> None:
     assert (vue.sans_un_souvenir, vue.sans_aucun_souvenir, vue.passage_retire) == (1, 1, 1)
     assert vue.par_tranche[0]["decisions"] == 3
     assert vue.ages_souvenirs == [1]  # souvenir du jour 1, montré le jour 2
+
+
+def test_analysis_reads_prompt_reductions_public_facts_and_weekly_bilans() -> None:
+    """agent.decision 1.5 : la part des prompts réduits se lit décision par décision ; faits
+    publics et bilans de semaine sont comptés (avant, `rag.analyse` les ignorait)."""
+    from rag.analyse import mesurer, rapport
+
+    def decision_llm(jour: int, sources: tuple[str, ...], retraits) -> ev.AgentDecision:
+        t = debut_du_jour(jour) + 600
+        return ev.AgentDecision(
+            run_id="r", sim_time_occurred=t, sim_time_processed=t, source_agent_id="sceptique_01",
+            payload=ev.AgentDecisionPayload(
+                action="ignorer", sens="banal", justification="Test.", porteur=False,
+                moteur="llm", palier="grand", sources=sources, retraits=retraits,
+                appel_llm=ev.LlmCall(modele="m", tokens_entree=1, tokens_sortie=1, duree_s=0),
+            ),
+        )  # fmt: skip
+
+    events = [
+        decision_llm(1, ("corpus:a", "corpus:b"), ev.Retraits()),
+        decision_llm(8, ("corpus:a", "bilan:sceptique_01:j7", "collectif:j7:x"),
+                     ev.Retraits(collectif=1, passage=1)),
+        decision_llm(9, ("corpus:a", "collectif:j8:y"), ev.Retraits(collectif=1)),
+    ]  # fmt: skip
+    vue = mesurer("r", events, passages=2, souvenirs=3)
+    assert (vue.avec_retraits, vue.reduits) == (3, 2)
+    assert vue.retraits == {"collectif": 2, "passage": 1, "message": 0, "souvenir": 0}
+    assert vue.reduits_par_nature["collectif"] == 2
+    assert (vue.bilans_montres, vue.collectif_montres, vue.souvenirs_montres) == (1, 2, 1)
+    assert vue.par_palier["grand"]["reduit"] == 2
+    texte = rapport([vue], "test")
+    assert "| collectif | 2 | 67 % |" in texte and "| `r` | 3 |" in texte
+
+
+def test_candidate_journal_records_every_scored_candidate_and_what_the_prompt_kept() -> None:
+    """Journal des candidats (calibrage des poids) : chaque candidat noté avec ses termes ; le
+    score se recalcule depuis les termes, le choix respecte le quota, et `montre` dit ce que la
+    réduction du prompt a gardé. Sans `memoire.journal`, rien n'est écrit."""
+    from rag.selection import Termes
+
+    TERMES = ("pertinence", "retention", "importance", "nouveaute", "proximite", "redondance")
+
+    for actif in (False, True):
+        rag = CONFIG.rag.model_copy(
+            update={"memoire": CONFIG.rag.memoire.model_copy(update={"journal": actif})}
+        )
+        base = _base()
+        memoires = Memoires(client_memoire_vive(), base.embeddeur, f"j-{uuid.uuid4().hex[:8]}")
+        rec = Recuperateur(base, memoires, rag, MONDE)
+        sujets = {1: "texture grasse au soleil", 2: "prix trop élevé", 3: "odeur florale"}
+        for jour, sujet in sujets.items():  # distincts : pas des doublons
+            texte = f"Jour {jour} : Vaelys à la plage, on parle de {sujet}. " * 2
+            asyncio.run(memoires.ajouter("sceptique_01", jour, texte, jour))
+        agent = AgentLLM("sceptique_01", Role.SCEPTIQUE, Zone.PLAGE, random.Random(0),
+                         Routeur(ClientScripte(_json()), CONFIG.llm), MONDE, 42, [], 0.3,
+                         recuperateur=rec)  # fmt: skip
+        agent.motif = ev.Motif.MESSAGE
+        message = _message("pharmacien_01", "Vaelys protège bien à la plage ?", 4)
+        decision = asyncio.run(agent.decider(_perception(4, (message,))))
+        lignes = rec.journal()
+        if not actif:
+            assert lignes == []
+            continue
+        pools = {ligne["pool"] for ligne in lignes}
+        assert pools == {"passages", "souvenirs"}  # pas de mémoire collective ici
+        for pool, quota in (("passages", rag.passages), ("souvenirs", rag.souvenirs)):
+            du_pool = [ligne for ligne in lignes if ligne["pool"] == pool]
+            assert [ligne["rang"] for ligne in du_pool] == list(range(1, len(du_pool) + 1))
+            assert sum(ligne["choisi"] for ligne in du_pool) == min(quota, len(du_pool))
+        for ligne in lignes:
+            termes = Termes(*(ligne[k] for k in TERMES))
+            score = termes.score(rag.memoire.poids, ligne["lassitude"], ligne["acces"])
+            assert abs(score - ligne["score"]) < 1e-6
+            assert ligne["montre"] is (ligne["element"] in decision.sources)
+            assert not ligne["montre"] or ligne["choisi"]  # on ne montre que ce qui est choisi
+
+
+def test_offline_calibration_finds_the_logged_choice_and_obeys_new_weights() -> None:
+    """`rag.calibrage` : avec les poids du run, le reclassement hors ligne retrouve exactement
+    le choix journalisé ; avec d'autres poids, il suit la même règle (quota, doublons)."""
+    import numpy as np
+
+    from rag.calibrage import mesures, ranger, selection, vecteur
+
+    def ligne(element, choisi, pertinence, nouveaute=1.0, doublons=()):
+        return {
+            "jour": 5, "agent_id": "a", "pool": "passages", "quota": 2, "element": element,
+            "element_jour": 1, "pertinence": pertinence, "retention": 1.0, "importance": 0.0,
+            "nouveaute": nouveaute, "proximite": 0.0, "redondance": 0.0, "lassitude": 0.0,
+            "choisi": choisi, "doublons": list(doublons),
+        }  # fmt: skip
+
+    # Poids du run : b (2,8) puis a (2,2), doublon de b donc sauté, puis c (2,2).
+    lignes = [
+        ligne("corpus:a", False, 0.9, nouveaute=0.3, doublons=("corpus:b",)),
+        ligne("corpus:b", True, 0.8, doublons=("corpus:a",)),
+        ligne("corpus:c", True, 0.2),
+        ligne("corpus:d", False, 0.1),
+    ]
+    lots = ranger(lignes)
+    depart = vecteur(CONFIG.rag.memoire.poids)
+    sans_nouveaute = depart.copy()
+    sans_nouveaute[3] = 0.0  # δ = 0 : a passe devant, et b devient son doublon
+    choix = selection(lots, np.vstack([depart, sans_nouveaute]))
+    assert (choix[0] == lots.choisi).all()  # le choix journalisé est retrouvé
+    elements = sorted(x["element"] for x in lignes)
+    assert [e for e, c in zip(elements, choix[1, 0], strict=True) if c] == ["corpus:a", "corpus:c"]
+    m = mesures(lots, choix, choix[0])
+    assert m["deja_vus"].tolist() == [0.0, 0.5] and m["accord"].tolist() == [1.0, 1 / 3]

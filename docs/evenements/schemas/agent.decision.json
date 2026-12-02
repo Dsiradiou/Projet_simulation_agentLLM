@@ -110,6 +110,18 @@
           "default": null,
           "description": "Lassitude L au moment de décider (version 1.4).",
           "title": "Lassitude"
+        },
+        "retraits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Retraits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Éléments retirés du prompt pour tenir dans le contexte (version 1.5, agents LLM ; tous à 0 quand le prompt tenait)."
         }
       },
       "required": [
@@ -197,6 +209,38 @@
       "title": "Palier",
       "type": "string"
     },
+    "Retraits": {
+      "additionalProperties": false,
+      "description": "Ce que la réduction du prompt a retiré pour tenir dans le contexte du modèle (version 1.5\nd'agent.decision) : messages, faits publics, souvenirs et passages du corpus.",
+      "properties": {
+        "message": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Message",
+          "type": "integer"
+        },
+        "collectif": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Collectif",
+          "type": "integer"
+        },
+        "souvenir": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Souvenir",
+          "type": "integer"
+        },
+        "passage": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Passage",
+          "type": "integer"
+        }
+      },
+      "title": "Retraits",
+      "type": "object"
+    },
     "Sens": {
       "description": "Sens que l'agent attribue au produit : catégories fermées, jamais de texte libre (B1).",
       "enum": [
@@ -218,13 +262,14 @@
       "type": "string"
     },
     "schema_version": {
-      "default": "1.4",
+      "default": "1.5",
       "enum": [
         "1.0",
         "1.1",
         "1.2",
         "1.3",
-        "1.4"
+        "1.4",
+        "1.5"
       ],
       "title": "Schema Version",
       "type": "string"

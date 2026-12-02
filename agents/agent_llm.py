@@ -27,7 +27,7 @@ from agents.base import (
 from agents.prompts import MESSAGES_MAX, prompt_jour, prompt_systeme
 from agents.regles import ChoixRegle, repli_seuil_continuite, sans_adoption
 from agents.roles import Role
-from bus.events import LlmCall, Moteur, NatureIncident
+from bus.events import LlmCall, Moteur, NatureIncident, Retraits
 from llm.client import Reponse
 from llm.routeur import DelaiDepasse, Routeur, graine_appel
 from llm.sortie import SortieAgent, SortieInvalide, lire_sortie, schema_sortie
@@ -78,9 +78,6 @@ class AgentLLM(Agent):
         self.messages_par_semaine = messages_par_semaine
         self._jours_messages: list[int] = []  # jours où l'agent a envoyé un message
         self.recuperateur = recuperateur  # corpus et mémoire (RAG, étape 12) ; None : sans
-        self.prompts_reduits = 0  # prompts ramenés sous le budget du contexte
-        self.retraits_prompt = 0
-        self.retraits_par_nature: Counter[str] = Counter()  # message, passage, souvenir, collectif
 
     def messages_restants(self, jour: int) -> int | None:
         if self.messages_par_semaine is None:
@@ -165,7 +162,10 @@ class AgentLLM(Agent):
             )
             retenus = await self._retenir(perception, decision, incidents)
             return dataclasses.replace(
-                decision, incidents=tuple(incidents), souvenirs=(*bilans, *retenus)
+                decision,
+                incidents=tuple(incidents),
+                souvenirs=(*bilans, *retenus),
+                retraits=retraits,
             )
 
         incidents.append(
@@ -177,7 +177,8 @@ class AgentLLM(Agent):
         if not adoption:
             choix = sans_adoption(choix)
         decision = self._depuis_regle(choix, self._cout(reponses, duree_s, TENTATIVES), incidents)
-        return dataclasses.replace(decision, souvenirs=bilans)  # un repli ne laisse pas d'épisode
+        # Un repli ne laisse pas d'épisode ; le prompt, lui, a été construit (et réduit).
+        return dataclasses.replace(decision, souvenirs=bilans, retraits=retraits)
 
     def budget_caracteres(self) -> int:
         """Place laissée au prompt du jour dans le contexte du modèle, réponse comprise."""
@@ -233,10 +234,7 @@ class AgentLLM(Agent):
             else:
                 break  # rien de plus à retirer : on envoie tel quel
             retraits[nature] += 1
-        self.retraits_prompt += retraits.total()
-        self.retraits_par_nature.update(retraits)
-        self.prompts_reduits += bool(retraits)
-        return prompt, montres, contexte, retraits.total()
+        return prompt, montres, contexte, Retraits(**retraits)
 
     def _cout(self, reponses: list[Reponse], duree_s: float, tentatives: int) -> LlmCall:
         assert self.palier is not None

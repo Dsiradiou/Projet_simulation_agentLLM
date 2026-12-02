@@ -1,0 +1,9 @@
+# Run C1 de développement qui journalise tous les candidats de la mémoire sélective (décidé le
+# 2 déc.) : chaque décision LLM écrit ses candidats notés, avec les termes de leur score, dans
+# runs/<run_id>/candidats.parquet. `python -m rag.calibrage <run_id>` les reclasse ensuite sous
+# une grille de poids, sans LLM. Le journal ne change ni la simulation ni le rejeu.
+herite_de: dev.yaml
+
+rag:
+  memoire:
+    journal: true

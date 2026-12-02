@@ -135,6 +135,7 @@ Depuis la racine, avec l'environnement `.venv` (Python 3.12) :
 | Lancer depuis la scène | pont + scène : interface de paramétrage (« Nouvelle simulation », `-- --parametrage`) ; agents, taille et plan de la ville |
 | Évaluation du RAG | `.venv\Scripts\python -m rag.evaluation --modeles bge-m3` ; `--annoter <run_id>` ; `--noter <csv>` |
 | Ce que le modèle a vu | `.venv\Scripts\python -m rag.analyse <run_id> ...` (souvenirs et passages restés dans le prompt) |
+| Calibrage de la mémoire | run `configs/dev-calibrage.yaml` (journal des candidats), puis `.venv\Scripts\python -m rag.calibrage <run_id>` (sans LLM) |
 | Historique (DuckDB) | `.venv\Scripts\python -m replay.historique --requete <nom>` ou `--sql "..."` |
 | Indicateurs | `.venv\Scripts\python -m indicators.rapport <run_id> ...` ; `indicators.trace <run_id> --variation` |
 | Deux horloges (C5) | `.venv\Scripts\python -m replay.horloges <run_id> ...` |

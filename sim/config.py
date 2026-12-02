@@ -294,6 +294,12 @@ class MemoireConfig(_Section):
     )
     poids: PoidsConfig = Field(default_factory=PoidsConfig)
     proximite: ProximiteConfig = Field(default_factory=ProximiteConfig)
+    journal: bool = Field(
+        default=False,
+        description="Écrit tous les candidats notés de chaque décision, avec les termes de leur "
+        "score, dans runs/<run_id>/candidats.parquet (calibrage des poids : `rag.calibrage`). "
+        "Diagnostic seulement : ni la simulation ni le rejeu n'en dépendent.",
+    )
 
     @model_validator(mode="before")
     @classmethod
