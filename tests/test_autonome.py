@@ -6,7 +6,8 @@ import dataclasses
 from collections import defaultdict
 from pathlib import Path
 
-from agents.base import Decision, MessageIntent, Perception
+from agents.base import Decision, MessageIntent, Motif, Perception
+from agents.notoriete import EtatProduit
 from agents.population import construire_commerce, construire_population
 from agents.roles import Role
 from bus import events as ev
@@ -154,6 +155,22 @@ def test_une_publication_ne_contourne_pas_le_delai_en_jours() -> None:
         cible.declencheurs = cfg.declencheurs
         lancer([source, cible], cfg)
         assert len(cible.perceptions) == attendu, canal
+
+
+def test_une_decouverte_n_appelle_qu_une_reflexion() -> None:
+    """La notoriété n'est mise à jour qu'au premier réveil du jour. L'agent qui découvre le produit
+    décide une première fois ; ses réveils suivants du même jour ne relisent pas cette découverte
+    comme une redécouverte (constaté au lot 5 : 69 décisions de trop sur 70 en C0)."""
+    cfg = config_auto()
+    agent = AgentScripte("sceptique_01", Role.SCEPTIQUE, simple)
+    agent.autonome = cfg.simulation.autonome
+    agent.produit = EtatProduit(0.5, connu=True, deja_connu=True, demi_vie=10)
+    agent.produit.transition = ev.Notoriete.DECOUVERTE
+    matin = Perception(jour=3, minute=3 * 1440 + 9 * 60, zone="plage")
+    assert agent.doit_decider(matin) and agent.motif is Motif.PREMIERE_DECISION
+    agent.noter_decision(decision(agent), matin)
+    soir = dataclasses.replace(matin, minute=matin.minute + 8 * 60)
+    assert not agent.doit_decider(soir)
 
 
 def test_graine_d_appel_inchangee_au_premier_reveil() -> None:

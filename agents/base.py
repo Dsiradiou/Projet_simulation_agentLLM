@@ -187,6 +187,10 @@ class Agent(ABC):
                     n + 1 if jour == perception.jour else 1,
                 )
                 self._derniere_reflexion = perception.minute
+                if self.produit is not None:
+                    # La notoriété n'est mise à jour qu'au premier réveil du jour : une
+                    # (re)découverte appelle cette réflexion-ci, pas une à chaque réveil (lot 5).
+                    self.produit.transition = None
         return self.motif is not None
 
     def _peut_reflechir(self, p: Perception) -> bool:
