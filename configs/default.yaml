@@ -6,7 +6,7 @@ run:
 
 simulation:
   duree_jours: 90          # un pas = un jour simulé
-  mode: synchrone          # synchrone | asynchrone
+  mode: synchrone          # synchrone | asynchrone | autonome
   # Mode asynchrone (étape 15) : chaque agent décide quand une place se libère pour son modèle,
   # et voit ce qui a déjà été décidé ce jour-là. L'heure simulée de la journée suit le temps
   # réel de calcul ; les phases de modèles (1.7b et 4b, puis 8b) repartent chacune de debut_min.
@@ -14,6 +14,14 @@ simulation:
     debut_min: 510           # 08:30
     minutes_par_seconde: 15  # une seconde de calcul = 15 minutes simulées
     fenetre_regles_min: 210  # agents à règles : heure tirée entre 08:30 et 12:00
+  # Mode autonome (étape 16 ter, décidé le 7 déc.) : chaque agent se réveille à ses heures
+  # (section `rythmes`), relève sa boîte et ne réfléchit que s'il a un motif. Sa réflexion dure
+  # le temps de son propre appel, à `minutes_par_seconde` ; l'attente du GPU n'y compte pas.
+  autonome:
+    delai_min_message_min: 15  # aucun message, même dit sur place, lisible avant 15 min
+    reflexion_min_min: 180     # au moins 3 h entre deux réflexions d'un même agent
+    appels_max_jour: 3         # au plus 3 réflexions par agent et par jour
+    minutes_par_seconde: 15
   # Délai avant qu'un message soit lisible par son destinataire, en minutes simulées.
   # En mode synchrone, tout délai inférieur à 24 h revient à une lecture le lendemain.
   delais_livraison_min:
@@ -177,6 +185,24 @@ routines:
     marque_concurrente:
       beau: {centre_commercial: 1}
       mauvais: {centre_commercial: 1}
+
+# Rythmes du mode autonome (étape 16 ter, décidé le 7 déc.) : plage d'activité et consultations
+# par jour, selon le rôle (A5). Chaque jour, les réveils sont répartis dans la plage, puis
+# décalés d'au plus `ecart_min` minutes, avec un générateur à part. Une consultation ne coûte un
+# appel que si l'agent a un motif de décider. Ignoré par les modes synchrone et asynchrone.
+rythmes:
+  ecart_min: 30
+  roles:
+    pharmacien:           {debut: "08:30", fin: "19:30", consultations: 3}
+    createur_contenu:     {debut: "08:00", fin: "23:00", consultations: 6}
+    journaliste:          {debut: "08:00", fin: "21:00", consultations: 4}
+    responsable_marque:   {debut: "08:30", fin: "20:00", consultations: 4}
+    habitue_soin:         {debut: "08:00", fin: "21:00", consultations: 3}
+    baigneur_occasionnel: {debut: "09:00", fin: "21:00", consultations: 2}
+    sceptique:            {debut: "09:00", fin: "22:00", consultations: 2}
+    fidele_autre_marque:  {debut: "09:00", fin: "21:00", consultations: 2}
+    vendeur:              {debut: "09:00", fin: "20:00", consultations: 3}
+    marque_concurrente:   {debut: "10:00", fin: "10:00", consultations: 1}
 
 # Base de connaissances (RAG, étape 12) : avant chaque décision LLM, l'agent retrouve des passages
 # du corpus (filtrés par date et par rôle) et ses propres souvenirs, ajoutés à son prompt.

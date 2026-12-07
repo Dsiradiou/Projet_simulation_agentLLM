@@ -11,7 +11,6 @@ bascules de palier), qui décrivent la machine et non le monde simulé.
 from agents.roles import Role
 from bus import events as ev
 from sim.config import Config
-from sim.domaine import jour
 from sim.orchestrateur import Bilan
 
 COMPARABLES = (
@@ -24,6 +23,7 @@ COMPARABLES = (
     "incidents",
     "violations_temporelles",
     "informations_manquees",
+    "reveils",
     "incidents_par_nature",
     "injections",
     "declenchements",
@@ -74,6 +74,7 @@ def bilan_depuis(events: list[ev.Envelope], population: int) -> dict:
                 bilan.jours = max(bilan.jours, event.payload.jour)
             case ev.ClockEnd():  # mode asynchrone (étape 15) ; 0 en synchrone et avant 1.1
                 bilan.informations_manquees += event.payload.informations_manquees
+                bilan.reveils += event.payload.reveils  # mode autonome (1.2)
             case ev.AgentDecision():
                 bilan.decisions += 1
                 bilan.compter_retraits(event.payload.retraits)
@@ -105,7 +106,11 @@ def bilan_depuis(events: list[ev.Envelope], population: int) -> dict:
                     # Les incidents d'une décision publiée la citent ; sans cause, l'agent a été
                     # déclenché mais n'a rien produit (panne ou décision mal formée). Un incident
                     # de l'orchestrateur (sans agent, ex. mémoire collective) n'ôte aucune décision.
-                    echecs.add((event.payload.agent_id, jour(event.sim_time_occurred)))
-    bilan.decisions_conservees = population * bilan.jours - bilan.decisions - len(echecs)
+                    # Une panne par passage : ses incidents portent tous l'heure du passage.
+                    echecs.add((event.payload.agent_id, event.sim_time_occurred))
+    # Un passage sans décision conserve la précédente. Chacun passe une fois par jour, sauf en mode
+    # autonome, où les passages sont les réveils publiés par horloge.fin_jour.
+    passages = bilan.reveils or population * bilan.jours
+    bilan.decisions_conservees = passages - bilan.decisions - len(echecs)
     bilan.duree_llm_s = round(bilan.duree_llm_s, 3)
     return {k: getattr(bilan, k) for k in COMPARABLES}

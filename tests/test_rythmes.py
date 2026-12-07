@@ -1,0 +1,108 @@
+"""Mode autonome, lot 1 (étape 16 ter) : configuration et réveils de chaque rôle."""
+
+import random
+from pathlib import Path
+
+import pytest
+import yaml
+
+from agents.roles import Role
+from sim.config import ConfigError, Mode, RythmeRole, load_config
+from sim.domaine import debut_du_jour
+from sim.rythmes import Rythmes, heures_de_reveil
+
+DEFAULT = Path(__file__).parent.parent / "configs" / "default.yaml"
+
+
+def _ecrire(tmp_path: Path, data: dict) -> Path:
+    path = tmp_path / "config.yaml"
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    return path
+
+
+def _autonome() -> dict:
+    data = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    data["simulation"]["mode"] = "autonome"
+    return data
+
+
+def test_la_reference_definit_un_rythme_pour_chaque_role_present() -> None:
+    config = load_config(DEFAULT)
+    assert config.rythmes is not None
+    assert set(config.rythmes.roles) == set(Role) - {Role.METEO}
+    pharmacien = config.rythmes.roles[Role.PHARMACIEN]
+    assert (pharmacien.debut, pharmacien.fin, pharmacien.consultations) == (510, 1170, 3)
+    reglages = config.simulation.autonome
+    assert reglages.delai_min_message_min == 15
+    assert reglages.reflexion_min_min == 180
+    assert reglages.appels_max_jour == 3
+
+
+def test_le_mode_autonome_se_charge(tmp_path: Path) -> None:
+    config = load_config(_ecrire(tmp_path, _autonome()))
+    assert config.simulation.mode is Mode.AUTONOME
+
+
+def test_un_role_present_sans_rythme_bloque_le_mode_autonome(tmp_path: Path) -> None:
+    data = _autonome()
+    del data["rythmes"]["roles"]["vendeur"]
+    with pytest.raises(ConfigError, match="rythme manquant pour vendeur"):
+        load_config(_ecrire(tmp_path, data))
+
+
+def test_sans_rythmes_les_autres_modes_se_chargent(tmp_path: Path) -> None:
+    data = yaml.safe_load(DEFAULT.read_text(encoding="utf-8"))
+    del data["rythmes"]
+    assert load_config(_ecrire(tmp_path, data)).rythmes is None
+
+
+@pytest.mark.parametrize(
+    "rythme",
+    [
+        {"debut": "8h30", "fin": "19:30", "consultations": 3},
+        {"debut": "19:30", "fin": "08:30", "consultations": 3},
+        {"debut": "08:30", "fin": "19:30", "consultations": 0},
+    ],
+)
+def test_rythme_invalide(tmp_path: Path, rythme: dict) -> None:
+    data = _autonome()
+    data["rythmes"]["roles"]["pharmacien"] = rythme
+    with pytest.raises(ConfigError):
+        load_config(_ecrire(tmp_path, data))
+
+
+def test_la_meteo_n_a_pas_de_reveil(tmp_path: Path) -> None:
+    data = _autonome()
+    data["rythmes"]["roles"]["meteo"] = {"debut": "06:00", "fin": "06:00", "consultations": 1}
+    with pytest.raises(ConfigError, match="météo"):
+        load_config(_ecrire(tmp_path, data))
+
+
+@pytest.mark.parametrize("graine", range(20))
+def test_reveils_dans_la_plage_et_croissants(graine: int) -> None:
+    rythme = RythmeRole(debut="08:00", fin="23:00", consultations=6)
+    heures = heures_de_reveil(rythme, 30, random.Random(graine))
+    assert len(heures) == 6
+    assert all(480 <= h <= 1380 for h in heures)
+    assert all(a < b for a, b in zip(heures, heures[1:], strict=False))
+
+
+def test_plage_d_un_instant() -> None:
+    rythme = RythmeRole(debut="10:00", fin="10:00", consultations=1)
+    assert heures_de_reveil(rythme, 30, random.Random(0)) == (600,)
+
+
+def test_reveils_reproductibles_et_propres_a_chaque_agent_et_jour() -> None:
+    config = load_config(DEFAULT)
+    assert config.rythmes is not None
+    rythmes = Rythmes(config.rythmes, seed=42)
+    a = rythmes.reveils("createur_contenu-01", Role.CREATEUR_CONTENU, 3)
+    assert a == Rythmes(config.rythmes, seed=42).reveils(
+        "createur_contenu-01", Role.CREATEUR_CONTENU, 3
+    )
+    assert all(debut_du_jour(3) <= m < debut_du_jour(4) for m in a)
+    assert a != rythmes.reveils("createur_contenu-02", Role.CREATEUR_CONTENU, 3)
+    assert a != rythmes.reveils("createur_contenu-01", Role.CREATEUR_CONTENU, 4)
+    assert a != Rythmes(config.rythmes, seed=7).reveils(
+        "createur_contenu-01", Role.CREATEUR_CONTENU, 3
+    )

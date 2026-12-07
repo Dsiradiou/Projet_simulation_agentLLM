@@ -103,7 +103,7 @@ def nom_du_run(demande: DemandeLancement) -> str:
         return nom
     habitants = sum(n for r, n in demande.population.items() if r is not Role.METEO)
     morceaux = [
-        "async" if demande.mode is Mode.ASYNCHRONE else "sync",
+        {Mode.SYNCHRONE: "sync", Mode.ASYNCHRONE: "async", Mode.AUTONOME: "auto"}[demande.mode],
         "llm" if demande.moteur is MoteurAgents.LLM else "c0",
         f"{habitants}ag",
     ]

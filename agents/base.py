@@ -22,7 +22,7 @@ from bus.events import (
     Retraits,
     WeatherPayload,
 )
-from sim.config import DeclencheursConfig
+from sim.config import AutonomeConfig, DeclencheursConfig
 from sim.domaine import Action, Canal, Sens, Zone
 
 
@@ -48,6 +48,7 @@ class Perception:
     notoriete: float = 1.0  # A après la mise à jour du jour (1 sans oubli)
     lassitude: float = 0.0  # L après la mise à jour du jour (0 sans lassitude)
     niveau_lassitude: int = 0  # 0 à 3 : phrase de lassitude du prompt
+    reveil: int = 0  # mode autonome : rang du réveil dans la journée (0 pour le premier)
 
 
 @dataclass(frozen=True)
@@ -133,6 +134,11 @@ class Agent(ABC):
         # Déclencheurs supplémentaires (configuration) ; None : seulement messages et perturbations.
         self.declencheurs: DeclencheursConfig | None = None
         self.motif: Motif | None = None  # motif du jour, fixé par `doit_decider`
+        # Mode autonome (étape 16 ter) : délai minimum entre deux réflexions et plafond par jour,
+        # posés par l'orchestrateur ; None ailleurs, où l'agent passe une fois par jour.
+        self.autonome: AutonomeConfig | None = None
+        self._derniere_reflexion: int | None = None  # minute du dernier déclenchement
+        self._reflexions_du_jour: tuple[int, int] = (0, 0)  # (jour, réflexions ce jour-là)
         self._part_vue = 0.0  # part de porteurs autour de lui lors de sa dernière décision
         self._jour_decision = 0
         self._delai = 0  # délai de réflexion tiré après la dernière décision
@@ -171,7 +177,27 @@ class Agent(ABC):
         après la mise à jour de sa notoriété ; le motif retenu est gardé dans `motif` et publié
         avec la décision (F6)."""
         self.motif = self._motif(perception)
+        if self.motif is not None and self.autonome is not None:
+            if not self._peut_reflechir(perception):
+                self.motif = None  # ses messages attendent son prochain réveil
+            else:
+                jour, n = self._reflexions_du_jour
+                self._reflexions_du_jour = (
+                    perception.jour,
+                    n + 1 if jour == perception.jour else 1,
+                )
+                self._derniere_reflexion = perception.minute
         return self.motif is not None
+
+    def _peut_reflechir(self, p: Perception) -> bool:
+        """Mode autonome : au moins `reflexion_min_min` depuis sa dernière réflexion, et pas plus de
+        `appels_max_jour` réflexions dans la journée (décidé le 7 déc.)."""
+        assert self.autonome is not None
+        jour, n = self._reflexions_du_jour
+        if jour == p.jour and n >= self.autonome.appels_max_jour:
+            return False
+        dernier = self._derniere_reflexion
+        return dernier is None or p.minute - dernier >= self.autonome.reflexion_min_min
 
     def _motif(self, p: Perception) -> Motif | None:
         d = self.declencheurs
@@ -190,6 +216,12 @@ class Agent(ABC):
         if p.flacon_vide:  # besoin concret : pas de délai de réflexion
             return Motif.FLACON_VIDE
         if d is not None and p.jour - self._jour_decision < self._delai:
+            # Mode autonome (décidé le 7 déc.) : un proche qui lui écrit ou un propos entendu sur
+            # place appelle une réponse sans attendre des jours ; une publication, non.
+            if self.autonome is not None and any(
+                m.payload.canal is not Canal.RESEAUX for m in p.messages
+            ):
+                return Motif.MESSAGE
             return None  # délai de réflexion : les messages attendent la prochaine décision
         if p.messages:
             return Motif.MESSAGE

@@ -3,8 +3,9 @@
 Pour chaque run : à quelle heure simulée décide chaque palier, combien de temps simulé dure sa
 réflexion (de `sim_time_occurred` à `sim_time_processed`), combien de messages sont lus le jour
 même de leur émission et par qui, le délai entre l'émission d'un message et sa lecture, et les
-informations manquées du mode asynchrone, par rôle de l'émetteur. Sert à comparer les modes
-synchrone et asynchrone sur un même scénario (C5).
+informations manquées des modes asynchrone et autonome, par rôle de l'émetteur ; en mode
+autonome, les réveils et les décisions d'un même agent dans une journée. Sert à comparer les trois
+modes de temps sur un même scénario (C5).
 
 Usage :
     python -m replay.horloges <run_id> [<run_id> ...] [--titre "C1 synchrone contre asynchrone"]
@@ -39,6 +40,8 @@ class Horloges:
     delais_lecture: list[int] = field(default_factory=list)  # minutes simulées
     manquees: int = 0
     manquees_par_role: Counter = field(default_factory=Counter)
+    reveils: int = 0  # mode autonome
+    par_agent_jour: Counter = field(default_factory=Counter)  # décisions par (agent, jour)
 
 
 def _role(agent_id: str) -> str:
@@ -56,6 +59,8 @@ def mesurer(run_id: str, events: list[ev.Envelope]) -> Horloges:
                 palier = p.palier.value if p.palier else REGLE
                 palier_de[event.source_agent_id] = palier
                 h.heures[palier].append(event.sim_time_processed % MINUTES_PAR_JOUR)
+                jour = event.sim_time_occurred // MINUTES_PAR_JOUR
+                h.par_agent_jour[(event.source_agent_id, jour)] += 1
                 h.reflexions[palier].append(event.sim_time_processed - event.sim_time_occurred)
                 for cause in event.caused_by:
                     message = messages.get(cause)
@@ -75,6 +80,7 @@ def mesurer(run_id: str, events: list[ev.Envelope]) -> Horloges:
                 h.messages_emis[palier_de.get(event.source_agent_id, "?")] += 1
             case ev.ClockEnd():
                 h.manquees += event.payload.informations_manquees
+                h.reveils += event.payload.reveils
                 for cause in event.caused_by:
                     if cause in messages:
                         h.manquees_par_role[_role(messages[cause].source_agent_id)] += 1
@@ -129,8 +135,15 @@ def rapport(mesures: list[Horloges], titre: str) -> str:
             f"- Délai médian entre l'émission d'un message et sa lecture : {delai}",
             f"- Informations manquées : **{h.manquees}**"
             + (f" (messages distincts par rôle de l'émetteur : {par_role})" if par_role else ""),
-            "",
         ]
+        if h.reveils:
+            plusieurs = sum(1 for n in h.par_agent_jour.values() if n > 1)
+            lignes.append(
+                f"- Mode autonome : {h.reveils} réveils pour {sum(h.par_agent_jour.values())} "
+                f"décisions ; {plusieurs} agents-jours à plusieurs décisions (au plus "
+                f"{max(h.par_agent_jour.values(), default=0)})"
+            )
+        lignes.append("")
     return "\n".join(lignes)
 
 

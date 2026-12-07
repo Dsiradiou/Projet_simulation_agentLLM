@@ -26,14 +26,16 @@ def options_de(config: LlmConfig) -> Options:
     )
 
 
-def graine_appel(seed: int, agent_id: str, jour: int, tentative: int) -> int:
+def graine_appel(seed: int, agent_id: str, jour: int, tentative: int, reveil: int = 0) -> int:
     """Graine d'échantillonnage d'un appel, stable d'un processus à l'autre (pas de `hash()`).
 
     Elle rend chaque appel reproductible pris isolément ; le traitement en lot d'Ollama peut
     encore faire varier une réponse à quelques tokens près. Le rejeu exact passe donc par le
-    journal du run (étape 8), pas par un nouvel appel au modèle.
+    journal du run (étape 8), pas par un nouvel appel au modèle. `reveil` : rang du réveil dans la
+    journée (mode autonome) ; au premier, la graine est celle des autres modes.
     """
-    return zlib.crc32(f"{seed}:{agent_id}:{jour}:{tentative}".encode())
+    suffixe = f":r{reveil}" if reveil else ""
+    return zlib.crc32(f"{seed}:{agent_id}:{jour}:{tentative}{suffixe}".encode())
 
 
 class Routeur:

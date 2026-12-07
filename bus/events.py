@@ -139,6 +139,11 @@ class ClockEndPayload(_Strict):
         "calculés après lui (phase de modèles suivante) ; il les lira à sa prochaine décision. "
         "`caused_by` liste ces messages (version 1.1).",
     )
+    reveils: NonNegativeInt = Field(
+        default=0,
+        description="Mode autonome : réveils des agents ce jour-là, avec ou sans décision ; 0 dans "
+        "les autres modes, où chacun passe une fois par jour (version 1.2).",
+    )
 
 
 class ClockEnd(Envelope):
@@ -148,7 +153,8 @@ class ClockEnd(Envelope):
         "sont calculés à sa réception (étape 14)."
     )
     type: Literal["horloge.fin_jour"] = "horloge.fin_jour"
-    schema_version: VERSIONS_1_1 = "1.1"  # 1.1 : informations manquées (mode asynchrone)
+    # 1.1 : informations manquées (mode asynchrone) ; 1.2 : réveils (mode autonome)
+    schema_version: VERSIONS_1_2 = "1.2"
     payload: ClockEndPayload
 
 

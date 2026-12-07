@@ -26,7 +26,7 @@ const ROLES_LISIBLES := {
 	"meteo": "Météo",
 }
 const PALIERS := {"grand": "Palier grand", "moyen": "Palier moyen", "petit": "Palier petit", "regles": "Agents à règles, sans LLM"}
-const MODES := {"synchrone": "Synchrone : tous décident ensemble", "asynchrone": "Asynchrone : chacun à son rythme"}
+const MODES := {"synchrone": "Synchrone : tous décident ensemble", "asynchrone": "Asynchrone : chacun quand le GPU le permet", "autonome": "Autonome : chacun à ses heures, plusieurs fois par jour"}
 const MOTEURS := {"llm": "Agents LLM (Ollama)", "regles": "Règles seules (baseline C0)"}
 const TAILLES := {"auto": "Selon le nombre d'agents", "petite": "Petite", "moyenne": "Moyenne", "grande": "Grande"}
 const PLANS := {

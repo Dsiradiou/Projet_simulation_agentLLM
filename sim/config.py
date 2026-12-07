@@ -41,6 +41,7 @@ class Mode(StrEnum):
 
     SYNCHRONE = "synchrone"
     ASYNCHRONE = "asynchrone"
+    AUTONOME = "autonome"  # étape 16 ter : chacun à son réveil, sur un agenda
 
 
 class _Section(BaseModel):
@@ -70,10 +71,34 @@ class AsynchroneConfig(_Section):
     )
 
 
+class AutonomeConfig(_Section):
+    """Mode autonome (étape 16 ter, décidé le 7 déc.) : chaque agent se réveille à ses heures
+    (section `rythmes`), sur un agenda à événements discrets. Ces réglages ne servent qu'à lui."""
+
+    delai_min_message_min: PositiveInt = Field(
+        default=15,
+        description="Aucun message n'est lisible moins de ce délai après son envoi, propos tenus "
+        "sur place compris : deux agents réveillés dans cet intervalle ne peuvent pas "
+        "s'influencer, et leurs décisions se calculent ensemble sans voir le futur (C6).",
+    )
+    reflexion_min_min: PositiveInt = Field(
+        default=180, description="Temps simulé minimum entre deux réflexions d'un même agent."
+    )
+    appels_max_jour: PositiveInt = Field(
+        default=3, description="Réflexions au plus par agent et par jour simulé."
+    )
+    minutes_par_seconde: PositiveFloat = Field(
+        default=15,
+        description="Minutes simulées par seconde de son propre appel : la durée de réflexion. "
+        "L'attente de la file du GPU n'y compte pas.",
+    )
+
+
 class SimulationConfig(_Section):
     duree_jours: PositiveInt = Field(description="Durée simulée, un pas = un jour.")
     mode: Mode
     asynchrone: AsynchroneConfig = Field(default_factory=AsynchroneConfig)
+    autonome: AutonomeConfig = Field(default_factory=AutonomeConfig)
     delais_livraison_min: dict[Canal, NonNegativeInt] = Field(
         description="Délai, en minutes simulées, avant qu'un message soit lisible, par canal."
     )
@@ -222,6 +247,51 @@ class RoutinesConfig(_Section):
                 raise ValueError(f"{role} : préciser les poids par beau et par mauvais temps")
             if any(not poids for poids in temps.values()):
                 raise ValueError(f"{role} : au moins une zone par temps")
+        return value
+
+
+def _minute_du_jour(value: object) -> object:
+    """« 08:30 » -> 510 ; un entier est déjà une minute du jour."""
+    if isinstance(value, str):
+        heures, _, minutes = value.partition(":")
+        if not (heures.isdigit() and minutes.isdigit() and len(minutes) == 2):
+            raise ValueError(f"heure attendue au format HH:MM, pas « {value} »")
+        return int(heures) * 60 + int(minutes)
+    return value
+
+
+class RythmeRole(_Section):
+    """Rythme d'un rôle (mode autonome) : plage d'activité dans la journée et nombre de
+    consultations. Il dépend du rôle, jamais d'une catégorie sociale (A5)."""
+
+    debut: Annotated[int, Field(ge=0, lt=24 * 60)]
+    fin: Annotated[int, Field(ge=0, lt=24 * 60)]
+    consultations: PositiveInt
+
+    _heures = field_validator("debut", "fin", mode="before")(_minute_du_jour)
+
+    @model_validator(mode="after")
+    def _plage(self) -> "RythmeRole":
+        if self.fin < self.debut:
+            raise ValueError("la fin de la plage d'activité précède son début")
+        return self
+
+
+class RythmesConfig(_Section):
+    """Réveils du mode autonome (étape 16 ter, décidé le 7 déc.) : chaque jour, les heures de
+    chaque agent sont réparties dans la plage de son rôle, puis décalées d'au plus `ecart_min`,
+    avec un générateur à part (`sim.rythmes`)."""
+
+    ecart_min: NonNegativeInt = Field(
+        default=30, description="Décalage aléatoire maximal d'un réveil autour de son heure."
+    )
+    roles: dict[Role, RythmeRole]
+
+    @field_validator("roles")
+    @classmethod
+    def _pas_la_meteo(cls, value: dict[Role, RythmeRole]) -> dict[Role, RythmeRole]:
+        if Role.METEO in value:
+            raise ValueError("la météo est un acteur du monde : elle n'a pas de réveil")
         return value
 
 
@@ -454,6 +524,9 @@ class Config(_Section):
     declencheurs: DeclencheursConfig
     reseau: ReseauConfig
     routines: RoutinesConfig
+    rythmes: RythmesConfig | None = Field(
+        default=None, description="Réveils de chaque rôle, exigés par le mode autonome."
+    )
     rag: RagConfig
     oubli: OubliConfig = Field(default_factory=OubliConfig)
     lassitude: LassitudeConfig = Field(default_factory=LassitudeConfig)
@@ -471,6 +544,16 @@ class Config(_Section):
         description="Taille et plan de la ville (10 nov.), à la place de `zones`. Absente : le "
         "monde d'avant, réglé par `zones`.",
     )
+
+    @model_validator(mode="after")
+    def _rythme_de_chaque_role(self) -> "Config":
+        if self.simulation.mode is not Mode.AUTONOME:
+            return self
+        presents = {r for r, n in self.population.items() if n and r is not Role.METEO}
+        manquants = presents - set(self.rythmes.roles if self.rythmes else ())
+        if manquants:
+            raise ValueError("mode autonome : rythme manquant pour " + ", ".join(sorted(manquants)))
+        return self
 
     @model_validator(mode="after")
     def _ville_ou_zones(self) -> "Config":

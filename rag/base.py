@@ -25,6 +25,7 @@ from rag.corpus import Document
 from rag.embeddings import Embeddeur
 from rag.selection import Candidat, retention
 from sim.config import MemoireConfig
+from sim.domaine import MINUTES_PAR_JOUR, debut_du_jour
 
 DOSSIER_INDEX = Path("data/chroma")
 
@@ -164,18 +165,36 @@ class Memoires:
         self._importance_max: dict[str, int] = {}  # par agent : l'importance se lit relative
 
     async def ajouter(
-        self, agent_id: str, jour: int, texte: str, importance: int, prefixe: str = "memoire"
+        self,
+        agent_id: str,
+        jour: int,
+        texte: str,
+        importance: int,
+        prefixe: str = "memoire",
+        minute: int | None = None,
+        reveil: int = 0,
     ) -> str:
         """Enregistre un souvenir. `prefixe` : `memoire` (épisode) ou `bilan` (bilan d'une
-        semaine) ; les deux se cherchent et s'oublient de la même façon."""
-        source = f"{prefixe}:{agent_id}:j{jour}"
+        semaine) ; les deux se cherchent et s'oublient de la même façon. `minute` : moment
+        du souvenir (mode autonome, étape 16 ter : un souvenir du matin sert le soir) ; par
+        défaut, la fin du jour. `reveil` : rang du réveil, pour distinguer deux épisodes d'un
+        même jour (au premier, l'identifiant est celui des autres modes)."""
+        source = f"{prefixe}:{agent_id}:j{jour}" + (f":r{reveil}" if reveil else "")
+        if minute is None:
+            minute = debut_du_jour(jour) + MINUTES_PAR_JOUR - 1
         (vecteur,) = await self.embeddeur.documents([texte])
         self.collection.upsert(
             ids=[source],
             embeddings=[vecteur],
             documents=[texte],
             metadatas=[
-                {"agent_id": agent_id, "jour": jour, "importance": importance, "rappel": jour}
+                {
+                    "agent_id": agent_id,
+                    "jour": jour,
+                    "minute": minute,
+                    "importance": importance,
+                    "rappel": jour,
+                }
             ],
         )
         self._importance_max[agent_id] = max(importance, self._importance_max.get(agent_id, 0))
@@ -189,13 +208,17 @@ class Memoires:
         metas = [dict(meta) | {"rappel": jour} for meta in r["metadatas"]]
         self.collection.update(ids=r["ids"], metadatas=metas)
 
-    def _requete(self, vecteur: list[float], agent_id: str, jour: int, n: int) -> dict | None:
+    def _requete(
+        self, vecteur: list[float], agent_id: str, jour: int, n: int, minute: int | None = None
+    ) -> dict | None:
         if not self.collection.count():
             return None
+        # Rien du futur (C6) : jours passés, ou, à la minute près, avant le moment de la question.
+        avant = {"jour": {"$lt": jour}} if minute is None else {"minute": {"$lt": minute}}
         return self.collection.query(
             query_embeddings=[vecteur],
             n_results=min(n, self.collection.count()),
-            where={"$and": [{"agent_id": agent_id}, {"jour": {"$lt": jour}}]},  # jours passés (C6)
+            where={"$and": [{"agent_id": agent_id}, avant]},
             include=["documents", "metadatas", "distances", "embeddings"],
         )
 
@@ -207,12 +230,17 @@ class Memoires:
         return [p for p, _, _ in self._lire(self._requete(vecteur, agent_id, jour, k))]
 
     def candidats(
-        self, vecteur: list[float], agent_id: str, jour: int, reglage: MemoireConfig
+        self,
+        vecteur: list[float],
+        agent_id: str,
+        jour: int,
+        reglage: MemoireConfig,
+        minute: int | None = None,
     ) -> list[Candidat]:
         """Souvenirs candidats (`selection.choisir`) : les `candidats` plus proches, sans ceux
         dont la rétention est passée sous le seuil (ils restent en base pour la trace, F6).
         L'importance se lit par rapport à la plus forte de l'agent."""
-        lus = self._lire(self._requete(vecteur, agent_id, jour, reglage.candidats))
+        lus = self._lire(self._requete(vecteur, agent_id, jour, reglage.candidats, minute))
         plus_forte = self._importance_max.get(agent_id) or max(
             (p.importance for p, _, _ in lus), default=0
         )

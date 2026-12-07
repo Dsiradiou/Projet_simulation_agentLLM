@@ -280,7 +280,7 @@ def test_parameters_describe_roles_models_and_zones(tmp_path: Path) -> None:
     assert [r["palier"] for r in p["roles"]][0] == "grand"
     assert {z["zone"] for z in p["zones"]} == {z.value for z in Zone}
     assert all(z["nombre"] == 1 and z["max"] == 4 for z in p["zones"])
-    assert p["modes"] == ["synchrone", "asynchrone"] and "dev.yaml" in p["bases"]
+    assert p["modes"] == ["synchrone", "asynchrone", "autonome"] and "dev.yaml" in p["bases"]
 
 
 def test_requested_configuration_is_written_inheriting_and_valid(tmp_path: Path) -> None:

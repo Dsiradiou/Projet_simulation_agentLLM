@@ -306,7 +306,9 @@ class Recuperateur:
         passages = garder(self.corpus.candidats(vecteur, jour, role, reglage), self.config.passages)
         souvenirs: list[Candidat] = []
         if self.config.souvenirs:
-            candidats = self.memoires.candidats(vecteur, agent_id, jour, reglage)
+            candidats = self.memoires.candidats(
+                vecteur, agent_id, jour, reglage, minute=perception.minute
+            )
             souvenirs = garder(candidats, self.config.souvenirs, "souvenirs")
         collectif: list[Candidat] = []
         if self.collectif is not None and self.config.collectif:
@@ -358,7 +360,10 @@ class Recuperateur:
             [c.passage.source for c in montres if c.passage.type == "souvenir"], perception.jour
         )
         texte, importance = souvenir(perception, decision, self.monde, precedente)
-        source = await self.memoires.ajouter(agent_id, perception.jour, texte, importance)
+        source = await self.memoires.ajouter(
+            agent_id, perception.jour, texte, importance,
+            minute=perception.minute, reveil=perception.reveil,
+        )  # fmt: skip
         self._traces.setdefault(agent_id, []).append(
             Trace(
                 perception.jour,

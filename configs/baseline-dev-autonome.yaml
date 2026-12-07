@@ -1,0 +1,7 @@
+# Baseline C0 en mode autonome (étape 16 ter) : les agents à règles se réveillent à leurs heures et
+# voient ce qui a été fait avant eux, avec le délai minimum d'un message. Aucun appel LLM ; sans
+# latence, le run est reproductible à l'identique.
+herite_de: baseline-dev.yaml
+
+simulation:
+  mode: autonome

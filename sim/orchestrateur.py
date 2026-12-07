@@ -47,6 +47,9 @@ Mode asynchrone (étape 15) : pas de barrière, chacun décide à son rythme.
 
 import asyncio
 import dataclasses
+import heapq
+import itertools
+import math
 import random
 import time
 from collections import Counter
@@ -102,6 +105,7 @@ from sim.horloge import HorlogePhase, SimClock, ordre_paliers
 from sim.livraison import Boite
 from sim.routines import HEURE_DEPLACEMENT, Routines
 from sim.run import RunInfo
+from sim.rythmes import Rythmes
 from sim.ville import PlanVille
 
 if TYPE_CHECKING:  # chargé seulement avec le RAG (ChromaDB)
@@ -127,6 +131,7 @@ class Bilan:
     incidents: int = 0
     violations_temporelles: int = 0
     informations_manquees: int = 0  # mode asynchrone : calculées trop tard pour leur lecteur
+    reveils: int = 0  # mode autonome : passages des agents, avec ou sans décision
     incidents_par_nature: dict[str, int] = field(default_factory=dict)
     injections: int = 0  # perturbations appliquées à la demande de l'interface (D3)
     relances: int = 0  # tentatives au-delà de la première
@@ -201,7 +206,8 @@ class Journee:
     fin: int  # heure simulée de la dernière décision
     decisions: int  # agents déclenchés
     perceptions: dict[str, Perception]
-    manquees: list[UUID] = field(default_factory=list)  # mode asynchrone, un par lecteur
+    manquees: list[UUID] = field(default_factory=list)  # modes asynchrone et autonome
+    reveils: int = 0  # mode autonome : passages, avec ou sans décision
 
 
 @dataclass
@@ -226,6 +232,44 @@ class _JourneeAsync:
         return self.matin[agent_id]
 
 
+@dataclass
+class _JourneeAuto:
+    """État d'une journée autonome (étape 16 ter). Chaque changement d'un agent (lieu, porteur)
+    est daté de la fin de sa réflexion ; un agent réveillé à w voit l'état des autres à
+    w − délai minimum, comme leurs messages (décision D du 7 déc.)."""
+
+    matin: dict[str, tuple[str, bool]]
+    changements: dict[str, list[tuple[int, str, bool]]] = field(default_factory=dict)
+    passages: dict[str, list[int]] = field(default_factory=dict)  # réveils traités, par agent
+    perceptions: dict[str, Perception] = field(default_factory=dict)
+    manquees: list[UUID] = field(default_factory=list)
+    vecu: set[str] = field(default_factory=set)  # notoriété déjà mise à jour aujourd'hui
+    declenches: int = 0
+    reveils: int = 0
+    fin: int = 0
+
+    def etat_a(self, agent_id: str, minute: int) -> tuple[str, bool]:
+        etat = self.matin[agent_id]
+        for t, zone, porteur in self.changements.get(agent_id, ()):  # dans l'ordre des heures
+            if t > minute:
+                break
+            etat = (zone, porteur)
+        return etat
+
+
+@dataclass
+class _Reflexion:
+    """Réflexion d'un agent LLM en cours (mode autonome). Sa fin simulée vaut au moins `borne()` :
+    le réveil plus le temps de calcul déjà écoulé depuis qu'il a sa place sur le GPU."""
+
+    agent: Agent
+    perception: Perception
+    s: int  # heure du réveil
+    debut_reel: float | None = None  # obtention de sa place sur le GPU (perf_counter)
+    exclu0: float = 0.0  # chargements de modèles déjà comptés à ce moment
+    borne_max: int = 0  # plus grande borne annoncée : la fin ne sera jamais avant
+
+
 @dataclass(frozen=True)
 class ResumeJour:
     jour: int
@@ -234,6 +278,13 @@ class ResumeJour:
     porteurs: int
     population: int
     sens: dict[str, int]
+
+
+def _agent_de(event: Envelope) -> str:
+    """Agent concerné par un événement : son émetteur, ou l'agent d'un incident."""
+    if isinstance(event, Incident) and event.payload.agent_id is not None:
+        return event.payload.agent_id
+    return event.source_agent_id
 
 
 def ville_publiee(plan: PlanVille | None) -> VillePayload | None:
@@ -308,6 +359,15 @@ class Orchestrateur:
         self._phase: str | None = None  # "A" (petit + moyen) ou "B" (grand) : modèles chargés
         # Mode asynchrone : événements de la journée, publiés à sa fin dans l'ordre de leur heure.
         self._tampon: list[Envelope] | None = None
+        # Mode autonome (étape 16 ter) : réveils de chaque agent, délai et plafond de réflexion.
+        self.rythmes: Rythmes | None = None
+        if config.simulation.mode is Mode.AUTONOME:
+            assert config.rythmes is not None  # exigé par la validation de la configuration
+            self.rythmes = Rythmes(config.rythmes, run.seed)
+            for agent in self.agents:
+                agent.autonome = config.simulation.autonome
+        self._evenements_vus: dict[str, set[UUID]] = {}  # perturbations du jour déjà perçues
+        self._lus_depuis: dict[str, list[Perception]] = {}  # lus après le premier réveil
 
     # --- boucle principale ------------------------------------------------------------------
 
@@ -372,6 +432,8 @@ class Orchestrateur:
 
         if self.config.simulation.mode is Mode.ASYNCHRONE:
             journee = await self._decisions_asynchrones(jour, minute0)
+        elif self.config.simulation.mode is Mode.AUTONOME:
+            journee = await self._decisions_autonomes(jour, minute0)
         else:
             journee = await self._decisions_synchrones(jour, minute0)
 
@@ -386,6 +448,7 @@ class Orchestrateur:
         await self._consigner(jour)
         self.bilan.jours = jour
         self.bilan.informations_manquees += len(journee.manquees)
+        self.bilan.reveils += journee.reveils
         if self.etat:
             await self.etat.ecrire_jour(
                 jour, journee.fin, self.agents, self.meteo, journee.perceptions
@@ -396,11 +459,15 @@ class Orchestrateur:
                 **self._dates(minute0 + MINUTES_PAR_JOUR - 1),
                 source_agent_id="horloge",
                 caused_by=tuple(dict.fromkeys(journee.manquees)),
-                payload=ClockEndPayload(jour=jour, informations_manquees=len(journee.manquees)),
+                payload=ClockEndPayload(
+                    jour=jour,
+                    informations_manquees=len(journee.manquees),
+                    reveils=journee.reveils,
+                ),
             )
         )
         if self.on_jour:
-            self.on_jour(self._resume(jour, journee.decisions))
+            self.on_jour(self._resume(jour, journee.decisions, journee.reveils))
 
     async def _decisions_synchrones(self, jour: int, minute0: int) -> Journee:
         t = self.horloge.heure_decision()
@@ -600,6 +667,282 @@ class Orchestrateur:
                     and message.payload.livraison < passage  # simultanés : pas un retard
                 ):
                     journee.manquees.append(message.event_id)
+
+    # --- mode autonome (étape 16 ter) ---------------------------------------------------------
+
+    async def _decisions_autonomes(self, jour: int, minute0: int) -> Journee:
+        """Journée autonome : chacun se réveille à ses heures, relève sa boîte, réfléchit s'il a
+        un motif et agit dès qu'il a fini. Comme en asynchrone, le 8b garde sa phase (ordre
+        alterné) ; les agents à règles passent dans la première. Les événements de la journée
+        sont publiés à sa fin, dans l'ordre de leur heure."""
+        journee = _JourneeAuto(matin={a.agent_id: (a.zone, a.porteur) for a in self.agents})
+        self._evenements_vus = {a.agent_id: set() for a in self.agents}
+        reveils = self._reveils_du_jour(jour, minute0)
+        self._tampon = []
+
+        regles = [a for a in self.agents if a.palier is None]
+        grands = [a for a in self.agents if a.palier is Palier.GRAND]
+        autres = [a for a in self.agents if a.palier not in (None, Palier.GRAND)]
+        phases = [regles + autres, grands]
+        if ordre_paliers(jour)[0] is Palier.GRAND:
+            phases = [regles + grands, autres]
+        for agents in phases:
+            if agents:
+                await self._phase_autonome(jour, minute0, agents, reveils, journee)
+
+        self._perturbations.clear()
+        tampon, self._tampon = self._tampon, None
+        # Tri stable par heure, puis par agent : deux agents à la même minute ne s'entremêlent pas,
+        # et l'ordre ne dépend pas de celui où le GPU a rendu leurs réponses.
+        tampon.sort(key=lambda e: (e.sim_time_processed, _agent_de(e)))
+        for event in tampon:
+            await self._publier(event)
+        self.horloge.minute = max(journee.fin, minute0)
+        return Journee(
+            fin=journee.fin,
+            decisions=journee.declenches,
+            perceptions=journee.perceptions,
+            manquees=journee.manquees,
+            reveils=journee.reveils,
+        )
+
+    def _reveils_du_jour(self, jour: int, minute0: int) -> dict[str, tuple[int, ...]]:
+        """Réveils de chacun. Un flacon vide ou une perturbation dans son lieu le réveillent au
+        début de sa plage d'activité, au lieu de son premier réveil tiré."""
+        assert self.rythmes is not None
+        reveils = {}
+        for agent in self.agents:
+            if not self.rythmes.a_un_rythme(agent.role):
+                continue
+            heures = self.rythmes.reveils(agent.agent_id, agent.role, jour)
+            urgent = (
+                agent.flacon == 0
+                and bool(agent.derniere_decision and agent.derniere_decision.porteur)
+            ) or any(concerne(e.zone, agent.zone) for e in self._perturbations)
+            debut = minute0 + self.rythmes.config.roles[agent.role].debut
+            if urgent and heures[0] > debut:
+                heures = (debut, *heures[1:])
+            reveils[agent.agent_id] = heures
+        return reveils
+
+    async def _phase_autonome(
+        self,
+        jour: int,
+        minute0: int,
+        agents: list[Agent],
+        reveils: dict[str, tuple[int, ...]],
+        journee: _JourneeAuto,
+    ) -> None:
+        """Avance conservatrice sur l'agenda d'une phase de modèles.
+
+        Un agent réveillé à w commence quand toute réflexion en cours a déjà dépassé w − D (D :
+        délai minimum d'un message) : aucune ne peut plus rien lui faire lire ni voir avant w.
+        Les décisions finies sont appliquées dans l'ordre de leur heure (achats, messages), quand
+        plus aucune réflexion en cours ni aucun réveil à venir ne peut finir avant elles. La
+        durée d'une réflexion est celle du calcul de l'agent, à `minutes_par_seconde` ; l'attente
+        d'une place sur le GPU et le chargement des modèles n'y comptent pas."""
+        reglages = self.config.simulation.autonome
+        d, mps = reglages.delai_min_message_min, reglages.minutes_par_seconde
+        limite = minute0 + MINUTES_PAR_JOUR - 2  # avant les stocks du soir et la fin du jour
+        agenda = sorted(
+            (m, a.agent_id, rang)
+            for a in agents
+            for rang, m in enumerate(reveils.get(a.agent_id, ()))
+        )
+        places = {p: asyncio.Semaphore(self.config.llm.parallelisme[p]) for p in Palier}
+        charges: set[Palier] = set()
+        chargement = asyncio.Lock()
+        exclu = [0.0]  # secondes de chargement de modèles pendant la phase
+        en_cours: dict[asyncio.Task, _Reflexion] = {}
+        occupe: dict[str, _Reflexion] = {}
+        finies: list = []  # tas : (t, agent_id, n°, réflexion, décision)
+        numero = itertools.count()
+
+        def borne(r: _Reflexion) -> int:
+            if r.debut_reel is not None:
+                ecoule = time.perf_counter() - r.debut_reel - (exclu[0] - r.exclu0)
+                r.borne_max = max(r.borne_max, min(limite, r.s + int(ecoule * mps)))
+            return max(r.borne_max, r.s)
+
+        async def reflechir(r: _Reflexion) -> tuple[Decision | None, int]:
+            palier = r.agent.palier
+            assert palier is not None
+            async with places[palier]:
+                async with chargement:
+                    if palier not in charges:
+                        charges.add(palier)
+                        self._noter_palier(palier)
+                        if self.preparer:
+                            duree = await self.preparer(palier)
+                            self.bilan.duree_chargement_s += duree
+                            exclu[0] += duree
+                r.debut_reel, r.exclu0 = time.perf_counter(), exclu[0]
+                decision = await self._decider_un(r.agent, r.perception, r.s)
+                ecoule = time.perf_counter() - r.debut_reel - (exclu[0] - r.exclu0)
+            return decision, min(limite, r.s + max(1, math.ceil(ecoule * mps)))
+
+        i = 0
+        while i < len(agenda) or en_cours or finies:
+            bornes = [borne(r) for r in en_cours.values()]
+            plus_tot = min(bornes) if bornes else None
+            tete = agenda[i] if i < len(agenda) else None
+            # 1. Décisions finies qu'aucune autre ne peut plus précéder : appliquées dans l'ordre.
+            while finies:
+                t, agent_id = finies[0][0], finies[0][1]
+                if plus_tot is not None and t >= plus_tot:
+                    break
+                if tete is not None and (t, agent_id) >= tete[:2]:
+                    break
+                _, _, _, r, decision = heapq.heappop(finies)
+                del occupe[agent_id]
+                await self._appliquer_auto(r.agent, decision, r.s, t, r.perception, journee)
+            # 2. Le réveil suivant, s'il ne peut plus rien manquer.
+            if tete is not None and (plus_tot is None or plus_tot > tete[0] - d):
+                w, agent_id, rang = tete
+                encore = occupe.get(agent_id)
+                if encore is not None:  # sa réflexion précédente n'est pas appliquée
+                    fin = next((f[0] for f in finies if f[1] == agent_id), None)
+                    if fin is None and borne(encore) < w or fin is not None and fin < w:
+                        pass  # elle finira avant ce réveil : on attend de l'appliquer
+                    else:
+                        i += 1  # il réfléchit encore à cette heure : ce réveil n'a pas lieu
+                        continue
+                else:
+                    i += 1
+                    agent = self._par_id[agent_id]
+                    perception = await self._passer_auto(agent, jour, w, rang, journee)
+                    if perception is None:
+                        continue
+                    r = _Reflexion(agent, perception, w)
+                    occupe[agent_id] = r
+                    if agent.palier is None:  # règles : décision immédiate, datée du réveil
+                        decision = await self._decider_un(agent, perception, w)
+                        heapq.heappush(finies, (w, agent_id, next(numero), r, decision))
+                    else:
+                        en_cours[asyncio.create_task(reflechir(r))] = r
+                    continue
+            if not en_cours:  # rien ne calcule : l'étape 1 ou 2 avance au tour suivant
+                continue
+            # 3. Attendre une réponse, ou que les réflexions en cours dépassent l'heure utile.
+            cible = None
+            if tete is not None:
+                cible = tete[0] - d + 1
+            if finies:
+                cible = finies[0][0] + 1 if cible is None else min(cible, finies[0][0] + 1)
+            attente = None
+            if cible is not None and plus_tot is not None:
+                attente = max(0.005, (cible - plus_tot) / mps)
+            faites, _ = await asyncio.wait(
+                en_cours, timeout=attente, return_when=asyncio.FIRST_COMPLETED
+            )
+            for tache in faites:
+                r = en_cours.pop(tache)
+                decision, t = tache.result()
+                t = max(t, r.borne_max)
+                heapq.heappush(finies, (t, r.agent.agent_id, next(numero), r, decision))
+
+    async def _passer_auto(
+        self, agent: Agent, jour: int, w: int, rang: int, journee: _JourneeAuto
+    ) -> Perception | None:
+        """Réveil d'un agent à `w` : sa perception, et s'il doit décider (règle 10). Il voit l'état
+        des autres à w − D. Sa notoriété est mise à jour une fois par jour, à son premier réveil,
+        avec tout ce qu'il a lu depuis le précédent (décision C du 7 déc.)."""
+        d = self.config.simulation.autonome.delai_min_message_min
+        presents, porteurs = Counter(), Counter()
+        for autre in self.agents:
+            zone, porteur = (
+                (autre.zone, autre.porteur)
+                if autre is agent
+                else journee.etat_a(autre.agent_id, w - d)
+            )
+            presents[zone] += 1
+            porteurs[zone] += int(porteur)
+        perception = self._perception(agent, jour, w, w + 1, presents, porteurs)
+        vus = self._evenements_vus.setdefault(agent.agent_id, set())
+        nouveaux = tuple(e for e in perception.evenements if e.event_id not in vus)
+        vus.update(e.event_id for e in nouveaux)
+        perception = dataclasses.replace(perception, evenements=nouveaux, reveil=rang)
+
+        if agent.agent_id not in journee.vecu:
+            journee.vecu.add(agent.agent_id)
+            lus = self._lus_depuis.pop(agent.agent_id, [])
+            vecue = dataclasses.replace(
+                perception,
+                messages=tuple(m for p in lus for m in p.messages) + perception.messages,
+                evenements=tuple(e for p in lus for e in p.evenements) + perception.evenements,
+            )
+            vecue = await self._vivre(agent, vecue)
+            perception = dataclasses.replace(
+                perception,
+                notoriete=vecue.notoriete,
+                lassitude=vecue.lassitude,
+                niveau_lassitude=vecue.niveau_lassitude,
+            )
+        else:
+            if perception.messages or perception.evenements:
+                self._lus_depuis.setdefault(agent.agent_id, []).append(perception)
+            perception = self._avec_etat_produit(agent, perception)
+
+        journee.reveils += 1
+        journee.passages.setdefault(agent.agent_id, []).append(w)
+        journee.perceptions[agent.agent_id] = perception
+        if not agent.doit_decider(perception):
+            if perception.messages:  # ils attendent sa prochaine réflexion
+                self._non_lus[agent.agent_id] = perception.messages
+            self.bilan.decisions_conservees += 1
+            return None
+        journee.declenches += 1
+        return perception
+
+    async def _appliquer_auto(
+        self,
+        agent: Agent,
+        decision: Decision | None,
+        debut: int,
+        t: int,
+        perception: Perception,
+        journee: _JourneeAuto,
+    ) -> None:
+        """Applique une décision à l'heure où la réflexion se termine : achat, état daté, messages
+        déposés (lisibles au plus tôt D minutes plus tard). Un message livré avant un réveil déjà
+        passé de son lecteur (calculé dans une phase suivante) est une information manquée."""
+        journee.fin = max(journee.fin, t)
+        if decision is None:
+            return
+        achete = False
+        if self.commerce is not None:
+            resultats: dict[str, Decision | None] = {agent.agent_id: decision}
+            achete = bool(self._acheter(resultats, perception.jour))
+            decision = resultats[agent.agent_id]
+            assert decision is not None
+        self.horloge.minute = t  # incidents de la décision datés avec elle
+        messages = await self._appliquer(agent, decision, t, perception, debut=debut)
+        self._regler_flacon(agent, decision, achete)
+        journee.changements.setdefault(agent.agent_id, []).append((t, agent.zone, agent.porteur))
+        if not self.config.simulation.diffusion:
+            return
+        for message in messages:
+            destinataires = self._destinataires(message)
+            self.boite.deposer(message, destinataires)
+            for lecteur in destinataires:
+                if lecteur != message.source_agent_id and any(
+                    p >= message.payload.livraison for p in journee.passages.get(lecteur, ())
+                ):
+                    journee.manquees.append(message.event_id)
+
+    def _avec_etat_produit(self, agent: Agent, perception: Perception) -> Perception:
+        """Notoriété et lassitude courantes de l'agent, sans mise à jour."""
+        etat = agent.produit
+        if etat is None:
+            return perception
+        return dataclasses.replace(
+            perception,
+            notoriete=etat.notoriete,
+            lassitude=etat.lassitude,
+            niveau_lassitude=niveau_de_lassitude(etat.lassitude, self.config.lassitude.niveaux)
+            if self.config.lassitude.actif
+            else 0,
+        )
 
     # --- contrôle depuis l'interface (D3) ------------------------------------------------------
 
@@ -939,6 +1282,11 @@ class Orchestrateur:
             )
             zone = vers
         delais = self.config.simulation.delais_livraison_min
+        minimum = (
+            self.config.simulation.autonome.delai_min_message_min
+            if self.config.simulation.mode is Mode.AUTONOME
+            else 0
+        )
         for intent in decision.messages:
             suites.append(
                 AgentMessage(
@@ -950,7 +1298,7 @@ class Orchestrateur:
                         canal=intent.canal,
                         destinataires=intent.destinataires,
                         contenu=intent.contenu,
-                        livraison=t + delais[intent.canal],
+                        livraison=t + max(delais[intent.canal], minimum),
                     ),
                 )
             )
@@ -1033,11 +1381,11 @@ class Orchestrateur:
             )
         )
 
-    def _resume(self, jour: int, decisions: int) -> ResumeJour:
+    def _resume(self, jour: int, decisions: int, reveils: int = 0) -> ResumeJour:
         return ResumeJour(
             jour=jour,
             decisions=decisions,
-            conservees=len(self.agents) - decisions,
+            conservees=(reveils or len(self.agents)) - decisions,
             porteurs=sum(a.porteur for a in self.agents),
             population=len(self.agents),
             sens=dict(Counter(a.sens.value for a in self.agents if a.sens)),

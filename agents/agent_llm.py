@@ -124,7 +124,9 @@ class AgentLLM(Agent):
         duree_s = 0.0
         relance = ""
         for tentative in range(1, TENTATIVES + 1):
-            graine = graine_appel(self.seed, self.agent_id, perception.jour, tentative)
+            graine = graine_appel(
+                self.seed, self.agent_id, perception.jour, tentative, perception.reveil
+            )
             debut = time.perf_counter()
             try:
                 reponse = await self.routeur.generer(
