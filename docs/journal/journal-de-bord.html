@@ -82,7 +82,7 @@ exigences de l'énoncé.</p>
   <tr><td>15 ter</td><td>Souvenirs dans le prompt</td><td>Souvenirs compacts, ordre de réduction du prompt, rejeu complet dans la scène (A1, F1, E3)</td><td class="ok">terminée</td></tr>
   <tr><td colspan="4"><strong>Phase 5 — Preuves et soutenance</strong></td></tr>
   <tr><td>16 (1<sup>re</sup> partie)</td><td>Mémoire et oubli</td><td>Mémoire sélective, oubli des souvenirs, bilan hebdomadaire, mémoire collective, notoriété et lassitude (A1, F2, C6, E1, E3)</td><td class="ok">terminée</td></tr>
-  <tr><td>16 ter</td><td>Agents autonomes</td><td>Troisième mode de temps, sans pas d'un jour : chaque agent reçoit et agit à son rythme ; les deux autres modes ne changent pas (C4, C5, C6)</td><td class="todo">à venir</td></tr>
+  <tr><td>16 ter</td><td>Agents autonomes</td><td>Troisième mode de temps, sans pas d'un jour : chaque agent reçoit et agit à son rythme ; les deux autres modes ne changent pas (C4, C5, C6)</td><td class="ok">terminée</td></tr>
   <tr><td>16</td><td>Expériences</td><td>Configurations C0 à C3, au moins 5 runs chacune, Bass, synchrone/asynchrone, coûts (E1, E2, E4, E5, C5)</td><td class="todo">à venir</td></tr>
   <tr><td>17</td><td>Charge et pannes</td><td>Agent muet, pic d'événements, latence jusqu'aux indicateurs (O4, C7)</td><td class="todo">à venir</td></tr>
   <tr><td>18</td><td>Soutenance</td><td>Configuration de démo réduite, deux tailles de population (C8), README, run enregistré, rapport</td><td class="todo">à venir</td></tr>
@@ -2998,6 +2998,152 @@ campagnes permet de l'y inclure, au lieu de les relancer.</p>
   <li>L'hypothèse à formuler avant de mesurer, et les configurations des campagnes qui utiliseront ce mode.</li>
 </ul>
 <p>Détail de la proposition : <code>docs/presentation-technique_2026-12-02.pdf</code>, section 11.</p>
+</section>
+
+<section class="step">
+<h2>Étape 16 ter — Mode autonome : chaque agent à ses heures</h2>
+<p class="meta">7 décembre 2026 · Exigences concernées : C3 (deux horloges), C4 (modes d'exécution, « chacun
+agit à son propre rythme »), C5 (comparer les modes, hypothèse avant la mesure), C6 (aucune information du
+futur), E3 (rejeu sans LLM), E4 (coût), A5 (rythme selon le rôle, jamais selon une catégorie sociale).</p>
+
+<h3>Objectif</h3>
+<p>Ajouter un troisième mode de temps, sans toucher aux deux autres : chaque agent se réveille à ses propres
+heures, plusieurs fois par jour, relève ses messages et agit dès qu'il a fini de réfléchir. Il n'attend personne.
+Le synchrone et l'asynchrone restent tels quels, pour que leur comparaison (étape 15) reste valable.</p>
+
+<h3>Décisions du binôme (7 déc.)</h3>
+<table>
+  <tr><th>Question</th><th>Décision</th></tr>
+  <tr><td>Rythme de chaque rôle</td><td>Une plage d'activité et un nombre de consultations par jour, selon le rôle (section <code>rythmes</code>) : créateurs 6 (08:00-23:00), journalistes et responsable de marque 4, pharmaciens, habitués et vendeurs 3, baigneurs, sceptiques et fidèles 2, concurrent 1. Les réveils sont répartis dans la plage puis décalés d'au plus 30 min, avec un générateur à part.</td></tr>
+  <tr><td>Délai minimum d'un message</td><td><strong>15 min</strong> pour tout message, propos tenus sur place compris (0 auparavant). L'état des autres (lieu, porteur) se voit avec le même délai.</td></tr>
+  <tr><td>Coût</td><td>Au moins <strong>3 h</strong> entre deux réflexions d'un agent, et au plus <strong>3 par jour</strong>. Une consultation ne coûte un appel que si l'agent a un motif de décider (règle 10).</td></tr>
+  <tr><td>Délai de réflexion en jours</td><td>Gardé ; un message direct ou un propos entendu sur place appelle une réponse sans l'attendre, une publication « réseaux » non.</td></tr>
+  <tr><td>Notoriété et lassitude</td><td>Mises à jour une fois par jour, au premier réveil, avec tout ce que l'agent a lu depuis le précédent.</td></tr>
+  <tr><td>Le 8b</td><td>Il garde sa phase, comme en asynchrone ; ce qu'il produit trop tard pour un agent déjà passé est une information manquée, comptée.</td></tr>
+  <tr><td>Hypothèse (C5), formulée avant de mesurer</td><td>Les messages lisibles en 15 min font <strong>décoller et culminer la mode plus tôt</strong> ; les rôles qui consultent le plus (créateurs, journalistes) donnent le ton ; les appels restent sous 1,5 fois ceux du synchrone ; le sens par rôle tient dans les trois modes.</td></tr>
+</table>
+
+<h3>Comment marche une journée autonome</h3>
+<ul>
+  <li><strong>Un agenda remplace le passage unique.</strong> Chaque agent a ses réveils du jour. Un flacon vide
+    ou une perturbation dans son lieu avancent le premier au début de sa plage.</li>
+  <li><strong>À chaque réveil</strong>, l'agent relève les messages livrés et regarde autour de lui, avec le
+    délai minimum. S'il n'a pas de motif, il se rendort sans appel.</li>
+  <li><strong>Sa réflexion dure le temps de son propre appel</strong>, à 15 minutes simulées par seconde ;
+    l'attente d'une place sur la carte graphique et le chargement des modèles n'y comptent pas.</li>
+  <li><strong>Avance conservatrice.</strong> Un réveil à l'heure w n'est traité que quand toute réflexion en
+    cours a dépassé w − 15 min : plus rien ne peut lui arriver avant w. Les décisions finies s'appliquent dans
+    l'ordre de leur heure (achats compris), et les événements du jour sont publiés à sa fin, triés.</li>
+  <li><strong>Mémoire à la minute.</strong> Un souvenir du matin sert le soir, jamais avant son heure ; deux
+    épisodes d'un même jour gardent chacun leur identifiant.</li>
+</ul>
+
+<h3>Ce qui a été fait</h3>
+<table>
+  <tr><th>Fichier</th><th>Rôle</th></tr>
+  <tr><td><code>sim/orchestrateur.py</code></td><td>Journée autonome : réveils, avance conservatrice, réflexions en parallèle par palier, application dans l'ordre des heures, informations manquées, publication triée.</td></tr>
+  <tr><td><code>sim/rythmes.py</code>, <code>sim/config.py</code>, <code>configs/default.yaml</code></td><td>Sections <code>rythmes</code> et <code>simulation.autonome</code> ; un rôle présent sans rythme bloque le lancement, la météo n'a pas de réveil.</td></tr>
+  <tr><td><code>agents/base.py</code></td><td>Délai de 3 h et plafond de 3 réflexions ; réponse sans délai en jours à un message direct ou sur place.</td></tr>
+  <tr><td><code>rag/base.py</code>, <code>rag/recuperation.py</code></td><td>Souvenirs datés à la minute.</td></tr>
+  <tr><td><code>llm/routeur.py</code>, <code>agents/agent_llm.py</code></td><td>Graine d'appel selon le rang du réveil ; au premier, celle des autres modes.</td></tr>
+  <tr><td><code>bus/events.py</code>, <code>replay/bilan.py</code>, <code>replay/horloges.py</code></td><td><code>horloge.fin_jour</code> 1.2 compte les réveils, que le rejeu recalcule ; l'analyse des horloges donne réveils et décisions par agent et par jour.</td></tr>
+  <tr><td><code>configs/dev-autonome.yaml</code>, <code>baseline-dev-autonome.yaml</code></td><td>Les mondes de <code>dev</code> et <code>baseline-dev</code> en mode autonome.</td></tr>
+  <tr><td>Pont et menu Godot</td><td>Le mode autonome se choisit au lancement ; un run sans nom s'appelle <code>auto-…</code>.</td></tr>
+</table>
+<div class="box">
+  <strong>Un défaut trouvé par les mesures.</strong> En C0, le motif « redécouverte » déclenchait 64 à 88
+  décisions par run pour 1 à 10 oublis. La notoriété n'est mise à jour qu'au premier réveil, mais la marque
+  « vient de découvrir » restait levée toute la journée : chaque réveil suivant relisait la découverte comme une
+  redécouverte, et l'agent redécidait sans délai (69 décisions de trop sur 70, graine 42). Désormais, une
+  réflexion acceptée consomme la marque. Synchrone et asynchrone gardent la même empreinte d'événements.
+</div>
+
+<h3>Résultat 1 — la baseline C0 (5 graines, 60 agents, 60 jours)</h3>
+<p>Détail : <code>docs/mesures/autonome_2026-12-07.md</code> et <code>comparaison_2026-12-07_2040.md</code>.
+Trois runs autonomes de même graine, dans trois processus, donnent le même flux (5 268 événements).</p>
+<table>
+  <tr><th>Porteurs (moyenne ± écart-type)</th><th>Jour 20</th><th>Jour 30</th><th>Jour 40</th><th>Jour 60</th><th>Pic moyen</th><th>Décisions</th></tr>
+  <tr><td>Synchrone</td><td>3,0 ± 2,0</td><td>6,6 ± 5,9</td><td>20,0 ± 19,1</td><td>35,8 ± 13,8</td><td>jour 52</td><td>638</td></tr>
+  <tr><td>Asynchrone</td><td>3,2 ± 1,9</td><td>10,2 ± 9,0</td><td>25,4 ± 15,9</td><td>38,0 ± 7,8</td><td>jour 48</td><td>672</td></tr>
+  <tr><td>Autonome</td><td>6,0 ± 5,1</td><td><strong>19,2 ± 22,9</strong></td><td>33,4 ± 19,8</td><td>44,4 ± 4,0</td><td><strong>jour 44</strong></td><td>988</td></tr>
+</table>
+<p>Lire un message le jour même accélère l'imitation : la mode démarre plus tôt et plus souvent (la graine 2,
+qui ne décolle pas en synchrone, décolle en autonome), au prix de 1,55 fois plus de décisions, gratuites ici.</p>
+
+<h3>Résultat 2 — C1, les agents LLM (graine 42)</h3>
+<p>Run <code>20261207-213444-dev-autonome-s42</code>, comparé aux deux C1 synchrones de même graine.
+Détail : <code>comparaison_2026-12-07_2158.md</code>, <code>indicateurs_2026-12-07_2158.md</code>,
+<code>horloges_2026-12-07_2158.md</code>.</p>
+<table>
+  <tr><th>Mesure</th><th>Synchrone (2 runs)</th><th>Autonome</th></tr>
+  <tr><td>Appels LLM, durée réelle</td><td>689 et 672 ; 1 483 et 1 382 s</td><td>705 ; 1 403 s</td></tr>
+  <tr><td>Réveils, décisions</td><td>–, 941 et 916</td><td>9 240 ; 936</td></tr>
+  <tr><td>Messages lus le jour même ; délai médian de lecture</td><td>0 ; 48 h</td><td><strong>220</strong> ; 22 h</td></tr>
+  <tr><td>Informations manquées</td><td>–</td><td>179 (46 messages, dont 25 de pharmaciens)</td></tr>
+  <tr><td>De 5 à 30 porteurs</td><td>19 et 17 jours</td><td><strong>11 jours</strong> (jours 23 à 34)</td></tr>
+  <tr><td>Pic</td><td>jour 56 (45), jour 57 (46)</td><td>jour 59 (41)</td></tr>
+  <tr><td>Information mutuelle rôle × sens, fin (p)</td><td>0,26 (0,010), 0,40 (0,005)</td><td>0,32 (0,005)</td></tr>
+</table>
+
+<h3>L'hypothèse confrontée aux mesures</h3>
+<ul>
+  <li><strong>« La mode décolle et culmine plus tôt » : en partie.</strong> Oui en C0. En C1, une fois lancée,
+    la montée est 1,5 à 2 fois plus rapide, mais le démarrage est plus tardif : au jour 11, les mêmes agents
+    décident pour les mêmes motifs, et deux réponses du LLM diffèrent (en synchrone, l'habitué et le pharmacien
+    recommandent ; en autonome, ils ignorent). Une seule graine ne sépare pas l'effet du mode de cette
+    variabilité.</li>
+  <li><strong>« Ceux qui consultent le plus donnent le ton » : non.</strong> Les créateurs dominent (369
+    décisions citent leurs messages), mais ils dominaient déjà en synchrone ; les journalistes pèsent moins
+    qu'en synchrone.</li>
+  <li><strong>« Moins de 1,5 fois les appels » : oui, largement</strong> : 1,02 à 1,05 fois, même durée réelle.
+    9 réveils sur 10 se passent sans appel ; le plafond et le délai de réflexion en jours tiennent le budget.</li>
+  <li><strong>« Le sens par rôle tient » : oui.</strong> Mêmes majorités dans chaque rôle, information mutuelle
+    significative.</li>
+</ul>
+
+<h3>Vérifications</h3>
+<ul>
+  <li>C1 : 0 incident, 0 relance, 0 repli, 0 violation temporelle ; rejeu fidèle. Sur les événements :
+    livraison toujours ≥ 15 min après l'émission, aucune lecture avant la livraison, ≥ 184 min entre deux
+    réflexions, au plus 3 par jour.</li>
+  <li>C0 : rejeu fidèle dans les trois modes ; mêmes empreintes synchrone et asynchrone avant et après le mode
+    autonome.</li>
+</ul>
+
+<h3>Constats</h3>
+<ul>
+  <li><strong>Nouveaux</strong> : 179 informations manquées en C1, dues à la phase du 8b (les pharmaciens parlent
+    après le passage des autres) ; le point 1 de l'hypothèse demande plusieurs graines en C1.</li>
+</ul>
+
+<h3>Les tests</h3>
+<ul>
+  <li><strong>Rythmes</strong> : configuration, rôle sans rythme refusé, réveils dans la plage, croissants,
+    reproductibles et propres à chaque agent et jour.</li>
+  <li><strong>Conversations dans la journée</strong> : un propos est lu et répondu le jour même, jamais avant
+    15 min ; une longue réflexion retarde ce qu'elle produit ; l'état des autres se voit avec le délai ; un
+    message du 8b calculé après est une information manquée.</li>
+  <li><strong>Plafonds</strong> : 3 h et 3 réflexions par jour ; une publication ne contourne pas le délai en
+    jours ; une découverte n'appelle qu'une réflexion.</li>
+  <li><strong>Mémoire à la minute</strong>, graine d'appel inchangée au premier réveil, baseline reproductible
+    dans deux processus, bilan recalculé par le rejeu.</li>
+</ul>
+<p>Résultat : 383 tests, <span class="ok">tous réussis</span> dans la suite complète (Kafka, Redis, Ollama et
+Godot). Aucune remarque de ruff.</p>
+
+<h3>À retenir pour l'oral</h3>
+<ul>
+  <li>Trois modes de temps au choix ; seul le modèle de temps change, le monde et les agents restent les mêmes.</li>
+  <li>L'autonomie vient du rythme propre à chaque agent, pas d'un programme par agent : une simulation à
+    événements discrets, avec une avance conservatrice qui garantit C6.</li>
+  <li>Plus de réveils ne veut pas dire plus de coût : 9 240 réveils pour 705 appels.</li>
+  <li>Les mesures ont trouvé un défaut que les tests n'avaient pas vu : un compteur incohérent (redécouvertes
+    sans oubli) a suffi à le localiser.</li>
+</ul>
+
+<h3>Prochaine étape</h3>
+<p>Étape 16 — Campagnes d'expériences, avec la place du mode autonome à trancher (quelles configurations, combien
+de graines), et le sort des informations manquées du 8b.</p>
 </section>
 
 </body>

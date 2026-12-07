@@ -77,7 +77,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 | Calibrage de l'oubli, flacons selon l'usage, écart au jour 1, sens des rôles LLM | ✅ terminée |
 | 16 | Ville à taille et plan urbain choisis | ✅ terminée |
 | 16 bis | Visualisation : ville vivante et modes d'observation ([`docs/visuel/`](docs/visuel/)) | ✅ terminée |
-| 16 ter | Troisième mode de temps : agents autonomes, chacun à son rythme | à venir, avant les campagnes |
+| 16 ter | Troisième mode de temps : agents autonomes, chacun à ses heures | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
 | 18 | Préparation de la soutenance | à venir |
@@ -157,7 +157,7 @@ messages, déplacements, incidents).
 .venv\Scripts\python -m sim.run --factice --jours 3 --latence 0.1  # latences mesurées x 0,1
 ```
 
-### Deux modes d'exécution
+### Trois modes d'exécution
 
 Le mode se choisit dans la configuration (`simulation.mode`).
 
@@ -180,6 +180,20 @@ Le mode se choisit dans la configuration (`simulation.mode`).
 .venv\Scripts\python -m replay.horloges <run_sync> <run_async>   # heures, réflexion, lectures du jour même
 ```
 
+- **Autonome** (`configs/dev-autonome.yaml`, `configs/baseline-dev-autonome.yaml`, étape 16 ter) :
+  chaque agent se réveille plusieurs fois par jour aux heures de son rôle (section `rythmes`),
+  relève ses messages et ne réfléchit que s'il a un motif ; sa réflexion dure le temps de son
+  propre appel. Tout message est lisible 15 minutes après son envoi (réglages dans
+  `simulation.autonome`), avec au moins 3 h entre deux réflexions et 3 par jour au plus. Une
+  avance conservatrice sur l'agenda garantit qu'aucun agent ne voit le futur. Mesuré le 7 déc.
+  (`docs/mesures/autonome_2026-12-07.md`) : 9 240 réveils pour 705 appels, autant qu'en
+  synchrone, et des messages lus le jour même ; la baseline reste reproductible.
+
+```powershell
+.venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml           # C1, ~25 min
+.venv\Scripts\python -m sim.run --config configs/baseline-dev-autonome.yaml  # C0, quelques secondes
+```
+
 Chaque run reçoit un identifiant (`20261017-173539-default-s42` : date, configuration, graine)
 et un dossier `runs/<run_id>/` contenant `manifest.json` (configuration complète, graine,
 versions, commit git), `bilan.json` (compteurs du run, dont le nombre d'événements publiés et
@@ -199,7 +213,7 @@ renseigner le chemin de l'exécutable console dans `.env` (`GODOT_BIN`) pour les
 
 **Lancer une simulation depuis la scène (étape 15 bis).** Si aucun run ne tourne, la scène ouvre
 l'interface de paramétrage (sinon : bouton « Nouvelle simulation »). On y choisit une configuration
-de base, le mode (synchrone ou asynchrone), le moteur (agents LLM ou règles seules, baseline C0), la
+de base, le mode (synchrone, asynchrone ou autonome), le moteur (agents LLM ou règles seules, baseline C0), la
 durée, la graine, le nombre d'agents de chaque rôle (ou un total réparti au prorata de la base) et le
 nombre de zones de chaque type (1 à 4). Le pont écrit la configuration dans
 `runs/lancements/<horodatage>/interface.yaml` (`herite_de` la base), la valide, puis lance

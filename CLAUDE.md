@@ -126,6 +126,7 @@ Depuis la racine, avec l'environnement `.venv` (Python 3.12) :
 | Run LLM (tranche) | `.venv\Scripts\python -m sim.run --config configs/tranche.yaml` |
 | Run factice (sans LLM) | `.venv\Scripts\python -m sim.run --factice --jours 5` |
 | Run asynchrone (C4) | `.venv\Scripts\python -m sim.run --config configs/dev-asynchrone.yaml` (C0 : `baseline-dev-asynchrone.yaml`) |
+| Run autonome (16 ter) | `.venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml` (C0 : `baseline-dev-autonome.yaml`) |
 | Baseline C0 (sans LLM) | `.venv\Scripts\python -m sim.run --config configs/baseline.yaml [--graine 7]` |
 | Comparer des runs | `.venv\Scripts\python -m replay.comparaison <run_id> <run_id> ...` |
 | Console en direct | `.venv\Scripts\python -m bus.console` (avant le run, second terminal) |
@@ -374,13 +375,31 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
 - Le pont donne `duree_jours` (manifeste) pour le bandeau « Jour n / durée ».
 - `configs/demo-visuel.yaml` : 60 agents, plan hippodamien (format recommandé §4.1), 30 jours.
 
+## Mode autonome (étape 16 ter, décidé le 7 déc.)
+
+- `simulation.mode: autonome` ; réglages dans `simulation.autonome`, réveils par rôle dans `rythmes`
+  (`sim/rythmes.py`, générateur à part : les autres modes gardent leurs tirages). Le rythme dépend du
+  rôle, jamais d'une catégorie sociale (A5) ; un rôle présent sans rythme bloque le lancement.
+- Chaque agent se réveille à ses heures, relève sa boîte et ne réfléchit que s'il a un motif (règle 10).
+  Sa réflexion dure le temps de son propre appel (`minutes_par_seconde`), sans l'attente du GPU ni les
+  chargements. Le 8b garde sa phase, comme en asynchrone (informations manquées comptées).
+- Tout message, propos sur place compris, est lisible 15 min après son envoi ; l'état des autres se voit
+  avec le même délai. Avance conservatrice : un réveil à w n'est traité que quand toute réflexion en
+  cours a dépassé w − 15 min (C6). Décisions appliquées dans l'ordre des heures, publiées triées en fin
+  de jour.
+- Au moins 3 h entre deux réflexions, au plus 3 par jour (`Agent._peut_reflechir`). Un message direct
+  ou sur place passe outre le délai de réflexion en jours, une publication non. Notoriété et lassitude
+  mises à jour au premier réveil du jour ; une réflexion acceptée consomme la (re)découverte.
+- Souvenirs datés à la minute ; graine d'appel selon le rang du réveil (au premier, celle des autres
+  modes). `horloge.fin_jour` 1.2 compte les réveils, recalculés par le rejeu.
+- Mesuré le 7 déc. (`docs/mesures/autonome_2026-12-07.md`) : coût égal au synchrone (705 appels pour
+  9 240 réveils), sens par rôle inchangé, diffusion plus rapide une fois lancée ; démarrage C1 à
+  mesurer sur plusieurs graines ; 179 informations manquées dues à la phase du 8b.
+
 ## Décisions encore ouvertes
 
 Ne pas les trancher seul : demander avant de coder autour.
 
 - Le système d'exploitation et la configuration de la machine de la collaboratrice.
-- **Étape 16 ter, avant les campagnes** (décidée le 2 déc., à commencer seulement sur demande) : troisième
-  mode de temps, agents autonomes sur un agenda à événements discrets ; les deux autres modes ne changent
-  pas. À trancher d'abord : rythme par rôle, délai minimum d'un message, délai entre deux réflexions et
-  plafond d'appels, hypothèse (C5), place dans les campagnes. Proposition :
-  `docs/presentation-technique_2026-12-02.html`, section 11.
+- **Mode autonome dans les campagnes** : quelles configurations et combien de graines ; garder les
+  informations manquées du 8b comme coût du mode ou recalculer le 8b plus tôt.
