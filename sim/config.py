@@ -14,6 +14,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    NonNegativeFloat,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -277,13 +278,31 @@ class RythmeRole(_Section):
         return self
 
 
-class RythmesConfig(_Section):
-    """Réveils du mode autonome (étape 16 ter, décidé le 7 déc.) : chaque jour, les heures de
-    chaque agent sont réparties dans la plage de son rôle, puis décalées d'au plus `ecart_min`,
-    avec un générateur à part (`sim.rythmes`)."""
+class Tirage(StrEnum):
+    """Tirage des heures de réveil (mode autonome)."""
 
+    REGULIER = "regulier"  # 7 déc. : réparties dans la plage, décalées d'au plus `ecart_min`
+    POISSON = "poisson"  # 8 déc. : rythme propre à chaque agent, réveils d'un processus de Poisson
+
+
+class RythmesConfig(_Section):
+    """Réveils du mode autonome (étape 16 ter, décidé le 7 déc.), avec un générateur à part
+    (`sim.rythmes`). Tirage `regulier` : chaque jour, les heures de chaque agent sont réparties
+    dans la plage de son rôle, puis décalées d'au plus `ecart_min`. Tirage `poisson` (8 déc.) :
+    chaque agent tire une fois son propre rythme autour de celui de son rôle (`dispersion`), puis
+    ses réveils du jour forment un processus de Poisson dans la plage ; même nombre moyen."""
+
+    tirage: Tirage = Tirage.REGULIER
     ecart_min: NonNegativeInt = Field(
-        default=30, description="Décalage aléatoire maximal d'un réveil autour de son heure."
+        default=30,
+        description="Tirage regulier : décalage aléatoire maximal d'un réveil autour de son heure.",
+    )
+    dispersion: NonNegativeFloat = Field(
+        default=0.5,
+        description=(
+            "Tirage poisson : écart-type du logarithme du rythme propre à un agent (log-normale de "
+            "moyenne 1) ; 0 donne à tous les agents d'un rôle le rythme du rôle."
+        ),
     )
     roles: dict[Role, RythmeRole]
 

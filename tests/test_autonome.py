@@ -6,6 +6,8 @@ import dataclasses
 from collections import defaultdict
 from pathlib import Path
 
+import pytest
+
 from agents.base import Decision, MessageIntent, Motif, Perception
 from agents.notoriete import EtatProduit
 from agents.population import construire_commerce, construire_population
@@ -21,6 +23,7 @@ from tests.test_orchestrateur import RUN, AgentScripte, Recorder, config, decisi
 
 RACINE = Path(__file__).parent.parent
 BASELINE = RACINE / "configs" / "baseline-dev-autonome.yaml"
+POISSON = RACINE / "configs" / "baseline-dev-autonome-poisson.yaml"  # tirage du 8 déc.
 
 
 def config_auto(minutes_par_seconde: float = 0.001, **plages: tuple[str, str, int]) -> Config:
@@ -204,8 +207,8 @@ def test_un_souvenir_du_matin_sert_le_soir_et_jamais_avant() -> None:
 # --- baseline C0 : reproductible, fidèle au rejeu -----------------------------------------------
 
 
-def _run_c0(seed: int, jours: int = 6) -> tuple[Orchestrateur, Recorder]:
-    cfg = load_config(BASELINE)
+def _run_c0(seed: int, jours: int = 6, base: Path = BASELINE) -> tuple[Orchestrateur, Recorder]:
+    cfg = load_config(base)
     cfg = cfg.model_copy(update={"run": cfg.run.model_copy(update={"seed": seed})})
     agents, acteurs = construire_population(cfg, routeur=None)
     recorder = Recorder()
@@ -217,10 +220,10 @@ def _run_c0(seed: int, jours: int = 6) -> tuple[Orchestrateur, Recorder]:
     return orch, recorder
 
 
-def _empreinte_c0(seed: int) -> str:
+def _empreinte_c0(seed: int, base: Path = BASELINE) -> str:
     import hashlib
 
-    _, rec = _run_c0(seed)
+    _, rec = _run_c0(seed, base=base)
     trace = [
         (e.type, e.source_agent_id, e.sim_time_occurred, e.sim_time_processed, e.zone,
          e.payload.model_dump_json(exclude={"destinataires"}))
@@ -229,10 +232,11 @@ def _empreinte_c0(seed: int) -> str:
     return hashlib.sha256(repr(trace).encode()).hexdigest()
 
 
-def test_baseline_autonome_respecte_les_regles_du_mode() -> None:
-    orch, rec = _run_c0(42)
+@pytest.mark.parametrize("base", [BASELINE, POISSON], ids=["regulier", "poisson"])
+def test_baseline_autonome_respecte_les_regles_du_mode(base: Path) -> None:
+    orch, rec = _run_c0(42, base=base)
     bilan = orch.bilan
-    reglages = load_config(BASELINE).simulation.autonome
+    reglages = load_config(base).simulation.autonome
     assert bilan.decisions > 0 and bilan.reveils > bilan.decisions
     assert bilan.violations_temporelles == 0 and bilan.informations_manquees == 0
     for m in rec.of(ev.AgentMessage):
@@ -262,12 +266,16 @@ def test_l_analyse_des_horloges_compte_les_reveils() -> None:
     assert "Mode autonome" in rapport([h], "test")
 
 
-def test_baseline_autonome_identique_dans_deux_processus() -> None:
+@pytest.mark.parametrize("base", [BASELINE, POISSON], ids=["regulier", "poisson"])
+def test_baseline_autonome_identique_dans_deux_processus(base: Path) -> None:
     import os
     import subprocess
     import sys
 
-    script = "from tests.test_autonome import _empreinte_c0; print(_empreinte_c0(42))"
+    script = (
+        "from pathlib import Path; from tests.test_autonome import _empreinte_c0; "
+        f"print(_empreinte_c0(42, Path(r'{base}')))"
+    )
     empreintes = {
         subprocess.run(
             [sys.executable, "-c", script], capture_output=True, text=True, check=True,
@@ -276,4 +284,4 @@ def test_baseline_autonome_identique_dans_deux_processus() -> None:
         for graine in ("1", "2")
     }  # fmt: skip
     assert len(empreintes) == 1 and "" not in empreintes
-    assert _empreinte_c0(7) not in empreintes
+    assert _empreinte_c0(7, base) not in empreintes

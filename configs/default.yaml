@@ -190,8 +190,13 @@ routines:
 # par jour, selon le rôle (A5). Chaque jour, les réveils sont répartis dans la plage, puis
 # décalés d'au plus `ecart_min` minutes, avec un générateur à part. Une consultation ne coûte un
 # appel que si l'agent a un motif de décider. Ignoré par les modes synchrone et asynchrone.
+# Tirage `poisson` (8 déc.) : chaque agent a son propre rythme autour de celui de son rôle
+# (log-normal de moyenne 1, `dispersion`), réveils d'un processus de Poisson dans la plage ;
+# même nombre moyen de consultations, `ecart_min` n'y sert pas.
 rythmes:
+  tirage: regulier          # regulier | poisson
   ecart_min: 30
+  dispersion: 0.5
   roles:
     pharmacien:           {debut: "08:30", fin: "19:30", consultations: 3}
     createur_contenu:     {debut: "08:00", fin: "23:00", consultations: 6}

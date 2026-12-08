@@ -1,0 +1,7 @@
+# Mode autonome, tirage poisson des réveils (décidé le 8 déc.) : même monde, même graine et mêmes
+# plafonds d'appels que dev-autonome.yaml ; chaque agent a son propre rythme autour de celui de son
+# rôle et ses réveils forment un processus de Poisson. À comparer à dev-autonome.yaml.
+herite_de: dev-autonome.yaml
+
+rythmes:
+  tirage: poisson

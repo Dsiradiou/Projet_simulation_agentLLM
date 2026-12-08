@@ -395,6 +395,11 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
 - Mesuré le 7 déc. (`docs/mesures/autonome_2026-12-07.md`) : coût égal au synchrone (705 appels pour
   9 240 réveils), sens par rôle inchangé, diffusion plus rapide une fois lancée ; démarrage C1 à
   mesurer sur plusieurs graines ; 179 informations manquées dues à la phase du 8b.
+- Tirage des réveils (décidé le 8 déc.) : `rythmes.tirage`, `regulier` par défaut (heures réparties
+  dans la plage, décalées d'au plus `ecart_min`) ou `poisson` (rythme propre à chaque agent, facteur
+  log-normal de moyenne 1 tiré une fois, `dispersion` ; réveils d'un processus de Poisson dans la
+  plage, au moins un par jour). Mêmes graine, plafonds d'appels et autres réglages ; variantes
+  `configs/dev-autonome-poisson.yaml` et `baseline-dev-autonome-poisson.yaml`.
 
 ## Décisions encore ouvertes
 

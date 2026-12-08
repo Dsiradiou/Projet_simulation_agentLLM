@@ -1,0 +1,6 @@
+# Baseline C0 en mode autonome, tirage poisson des réveils (décidé le 8 déc.) : à comparer à
+# baseline-dev-autonome.yaml, sur les mêmes graines. Aucun appel LLM, reproductible à l'identique.
+herite_de: baseline-dev-autonome.yaml
+
+rythmes:
+  tirage: poisson

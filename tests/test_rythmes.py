@@ -7,9 +7,9 @@ import pytest
 import yaml
 
 from agents.roles import Role
-from sim.config import ConfigError, Mode, RythmeRole, load_config
+from sim.config import ConfigError, Mode, RythmeRole, Tirage, load_config
 from sim.domaine import debut_du_jour
-from sim.rythmes import Rythmes, heures_de_reveil
+from sim.rythmes import Rythmes, facteur_de_rythme, heures_de_reveil, heures_poisson
 
 DEFAULT = Path(__file__).parent.parent / "configs" / "default.yaml"
 
@@ -106,3 +106,89 @@ def test_reveils_reproductibles_et_propres_a_chaque_agent_et_jour() -> None:
     assert a != Rythmes(config.rythmes, seed=7).reveils(
         "createur_contenu-01", Role.CREATEUR_CONTENU, 3
     )
+
+
+# --- tirage poisson (décidé le 8 déc.) ------------------------------------------------------------
+
+RACINE = Path(__file__).parent.parent
+
+
+def _poisson(dispersion: float = 0.5) -> Rythmes:
+    config = load_config(DEFAULT)
+    assert config.rythmes is not None
+    reglage = config.rythmes.model_copy(update={"tirage": Tirage.POISSON, "dispersion": dispersion})
+    return Rythmes(reglage, seed=42)
+
+
+def test_le_tirage_par_defaut_reste_regulier() -> None:
+    config = load_config(DEFAULT)
+    assert config.rythmes is not None
+    assert config.rythmes.tirage is Tirage.REGULIER
+
+
+def test_les_variantes_poisson_se_chargent() -> None:
+    for nom in ("dev-autonome-poisson.yaml", "baseline-dev-autonome-poisson.yaml"):
+        config = load_config(RACINE / "configs" / nom)
+        assert config.simulation.mode is Mode.AUTONOME
+        assert config.rythmes is not None and config.rythmes.tirage is Tirage.POISSON
+
+
+def test_tirage_inconnu_refuse(tmp_path: Path) -> None:
+    data = _autonome()
+    data["rythmes"]["tirage"] = "hasard"
+    with pytest.raises(ConfigError):
+        load_config(_ecrire(tmp_path, data))
+
+
+@pytest.mark.parametrize("graine", range(50))
+def test_poisson_dans_la_plage_croissants_et_au_moins_un(graine: int) -> None:
+    rythme = RythmeRole(debut="09:00", fin="22:00", consultations=2)
+    heures = heures_poisson(rythme, 0.3, random.Random(graine))
+    assert len(heures) >= 1
+    assert all(540 <= h <= 1320 for h in heures)
+    assert all(a < b for a, b in zip(heures, heures[1:], strict=False))
+
+
+def test_poisson_plage_d_un_instant() -> None:
+    rythme = RythmeRole(debut="10:00", fin="10:00", consultations=1)
+    assert heures_poisson(rythme, 2.0, random.Random(0)) == (600,)
+
+
+def test_poisson_garde_le_nombre_moyen_de_consultations() -> None:
+    rythme = RythmeRole(debut="08:00", fin="23:00", consultations=6)
+    comptes = [len(heures_poisson(rythme, 1.0, random.Random(g))) for g in range(2000)]
+    assert abs(sum(comptes) / len(comptes) - 6) < 0.2
+    assert min(comptes) < 6 < max(comptes)  # le nombre varie d'un jour à l'autre
+
+
+def test_rythme_propre_tire_une_fois_par_agent() -> None:
+    assert facteur_de_rythme(42, "sceptique_01", 0.0) == 1.0
+    a = facteur_de_rythme(42, "sceptique_01", 0.5)
+    assert a == facteur_de_rythme(42, "sceptique_01", 0.5)
+    assert a != facteur_de_rythme(42, "sceptique_02", 0.5)
+    assert a != facteur_de_rythme(7, "sceptique_01", 0.5)
+    facteurs = [facteur_de_rythme(42, f"agent_{i:03d}", 0.5) for i in range(2000)]
+    assert abs(sum(facteurs) / len(facteurs) - 1) < 0.05  # moyenne 1 : même budget de réveils
+    assert min(facteurs) < 0.5 and max(facteurs) > 2  # des discrets et des très actifs
+
+
+def test_poisson_reproductible_et_variable_d_un_jour_a_l_autre() -> None:
+    rythmes = _poisson()
+    jours = [rythmes.reveils("createur_contenu-01", Role.CREATEUR_CONTENU, j) for j in range(1, 11)]
+    assert jours[2] == _poisson().reveils("createur_contenu-01", Role.CREATEUR_CONTENU, 3)
+    assert all(
+        debut_du_jour(j) <= m < debut_du_jour(j + 1) for j, r in enumerate(jours, 1) for m in r
+    )
+    assert len({len(r) for r in jours}) > 1
+    assert rythmes.facteur("createur_contenu-01") != rythmes.facteur("createur_contenu-02")
+
+
+def test_le_tirage_regulier_n_a_pas_change() -> None:
+    """Les runs du 7 déc. restent rejouables et comparables : mêmes réveils qu'avant le 8 déc."""
+    rythme = RythmeRole(debut="08:00", fin="23:00", consultations=6)
+    rng = random.Random(42)
+    attendu = []
+    for i in range(6):
+        centre = 480 + round((i + 0.5) * 900 / 6)
+        attendu.append(min(1380, max(480, centre + rng.randint(-30, 30))))
+    assert heures_de_reveil(rythme, 30, random.Random(42)) == tuple(sorted(attendu))
