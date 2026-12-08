@@ -45,6 +45,7 @@ const ACCENT := Color("3fa9f5")
 
 var _titre: Label
 var _jour: Label
+var _heure: Label
 var _meteo: Label
 var _mode: Label
 var _connexion: Label
@@ -127,6 +128,10 @@ func afficher_etat(jour: int, meteo: String, mode: String, duree := 0, condition
 	_meteo.text = "%s  %s" % [ICONES_METEO.get(conditions, "·"), meteo] if meteo != "—" else "météo —"
 	_mode.text = mode
 	_titre.text = ""
+
+
+func afficher_heure(texte: String) -> void:
+	_heure.text = texte
 
 
 func afficher_connexion(texte: String, ok: bool) -> void:
@@ -313,6 +318,10 @@ func _barre_haute() -> void:
 	p.add_child(ligne)
 	_jour = _label("Jour —", 22)
 	ligne.add_child(_jour)
+	_heure = _label("", 18)  # heure simulée affichée (lecteur), 8 déc.
+	_heure.tooltip_text = "Heure simulée montrée : chaque journée est rejouée à ses heures"
+	_heure.mouse_filter = Control.MOUSE_FILTER_PASS
+	ligne.add_child(_heure)
 	ligne.add_child(VSeparator.new())
 	_meteo = _label("météo —", 18)
 	ligne.add_child(_meteo)
@@ -472,7 +481,7 @@ func _panneau_legende(couleurs: Dictionary) -> void:
 	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_TRANSMISSION), "Message transmis"))
 	col.add_child(_entree(Picto.new("anneau", Traces.COULEUR_REGROUPEMENT), "Regroupement (3 et plus)"))
 	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_RESEAU), "Lien (se sont parlé)"))
-	var note := _label("Les trajets suivent les rues : la simulation\nne donne que le lieu de chaque jour.", 11)
+	var note := _label("Les trajets suivent les rues : la simulation\nne donne que le lieu de chaque jour. Journées\nmontrées à leurs heures (direct : 1 jour de retard).", 11)
 	note.modulate = Color(1, 1, 1, 0.65)
 	col.add_child(note)
 

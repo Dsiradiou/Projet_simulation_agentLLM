@@ -294,5 +294,51 @@ func _initialize() -> void:
 	monde._sur_reponse("/lancements", 200, {"statut": "echec", "code": 1, "dernieres_lignes": ["Erreur : modèles absents : qwen3:8b"]})
 	verifier(menu.est_ouvert() and menu._retour.text.contains("modèles absents") and monde._suivi_lancement.is_stopped(), "un run en échec rouvre le menu avec sa sortie")
 
+	_tester_lecteur()
+
 	print("test_monde : %s" % ("OK" if _echecs == 0 else "%d échec(s)" % _echecs))
 	quit(1 if _echecs > 0 else 0)
+
+func _tester_lecteur() -> void:
+	## 8 déc. : chaque événement est rendu à son heure simulée, jamais au-delà de ce qui est complet.
+	var lec := Lecteur.new()
+	var rendus: Array = []
+	lec.message_pret.connect(func(d): rendus.append("%s@%s" % [d["type"], d.get("sim_time_occurred", "-")]))
+	lec.regler_rejeu(1.0)  # 0,9 s pour les heures de jour d'une journée
+	lec.recevoir({"type": "pont.rejeu", "run_id": "r"})
+	lec.recevoir({"type": "horloge.pas", "sim_time_occurred": 0, "payload": {"jour": 1}})
+	lec.recevoir({"type": "agent.deplacement", "sim_time_occurred": 480, "payload": {}})
+	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 900, "payload": {}})
+	lec.recevoir({"type": "agent.message", "sim_time_occurred": 600, "payload": {}})
+	verifier(rendus == ["pont.rejeu@-", "horloge.pas@0"], "le début du flux est montré tout de suite")
+	lec.avancer(5.0)
+	verifier(rendus.size() == 2, "rien n'est montré tant que la journée n'est pas complète")
+	lec.recevoir({"type": "horloge.fin_jour", "sim_time_occurred": 1439, "payload": {}})
+	lec.avancer(0.02)  # nuit accélérée jusqu'à 07:00, puis 07:00 à 07:09 environ
+	verifier(rendus.size() == 2 and lec.heure() == "07:09", "la nuit passe vite, la matinée à vitesse normale (%s)" % lec.heure())
+	lec.avancer(0.06)
+	verifier(rendus.size() == 3 and rendus[2] == "agent.deplacement@480", "le déplacement de 08:00 est montré à son heure")
+	lec.avancer(10.0)
+	verifier(rendus.slice(3) == ["agent.message@600", "agent.decision@900", "horloge.fin_jour@1439"], "dans l'ordre des heures, sans dépasser la fin du jour : %s" % [rendus])
+	lec.recevoir({"type": "indicateur.valeur", "sim_time_occurred": 1439, "payload": {}})
+	verifier(rendus[-1] == "indicateur.valeur@1439", "ce qui arrive après son heure est montré aussitôt")
+
+	rendus.clear()
+	lec.regler_direct()
+	lec.recevoir({"type": "pont.nouveau_run", "run_id": "r2"})
+	verifier(lec.en_attente() == 0 and lec.horloge < 0.0, "un nouveau run repart de zéro")
+	lec.recevoir({"type": "horloge.pas", "sim_time_occurred": 0, "payload": {"jour": 1}})
+	for jour in 3:  # trois journées complètes d'un coup : le lecteur rattrape
+		var m0 := jour * 1440
+		lec.recevoir({"type": "agent.decision", "sim_time_occurred": m0 + 600, "payload": {}})
+		lec.recevoir({"type": "horloge.fin_jour", "sim_time_occurred": m0 + 1439, "payload": {}})
+	lec.avancer(lec.duree_jour * 1.2)
+	verifier(rendus.size() >= 4, "plus d'une journée de retard : les jours défilent plus vite")
+
+	rendus.clear()
+	lec.regler_rejeu(0.0)
+	lec.recevoir({"type": "pont.rejeu", "run_id": "r3"})
+	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 600, "payload": {}})
+	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 2000, "payload": {}})
+	verifier(rendus.size() == 3, "rejeu sans vitesse : tout est montré sans attendre")
+	lec.free()

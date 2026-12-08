@@ -107,6 +107,14 @@ publié non plus : la fiche montre le premier quartier (domicile) où on l'a vu.
   masqués pour laisser la place aux échanges.
 - **Changer de mode n'interrompt ni le run ni le rejeu.**
 - En plus : **vue quartier** (« Quartier suivant ») et **vue réseau** (qui a parlé avec qui).
+- **Horloge d'affichage** (ajoutée le 8 déc., `lecteur.gd`) : la simulation publie une journée quand
+  elle l'a finie de calculer (en modes asynchrone et autonome, les décisions arrivent d'un bloc à la
+  fin du jour). Appliquées dès réception, elles donnaient de longues immobilités puis tout le monde
+  bougeant en même temps. La scène garde désormais les événements et les montre à leur heure simulée,
+  de 07:00 à 22:00 à vitesse régulière, la nuit en accéléré ; le bandeau affiche l'heure montrée. En
+  direct, elle a environ un jour de retard sur le calcul (une journée n'est montrée que complète), et
+  la durée d'une journée suit le rythme du run. Reste synchrone : les déplacements du matin, tous datés
+  de 08:00 par la simulation (`HEURE_DEPLACEMENT`) ; les étaler serait une règle du monde.
 
 ### 2.4 Déplacement physique et transmission d'information (cahier §7)
 

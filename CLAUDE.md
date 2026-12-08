@@ -361,6 +361,10 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   correspondance exigence par exigence dans `docs/visuel/rapport-visualisation.md`.
 - Toujours de la représentation : aucune de ces fonctions ne change la simulation ni `monde.plan`.
   Ce que la scène calcule elle-même est dit dans la légende (trajets par les rues).
+- Horloge d'affichage (`lecteur.gd`, 8 déc.) : entre le pont et la scène, les événements sont gardés et
+  montrés à leur `sim_time_occurred` (nuit accélérée), jamais au-delà de la dernière fin de jour reçue.
+  En direct, environ un jour de retard sur le calcul ; durée d'une journée affichée réglée sur le rythme
+  du run, rattrapage au-delà d'un jour de retard. Le bandeau donne l'heure simulée montrée.
 - Déplacements (`rues.gd`) : graphe des routes du plan et de la promenade, plus court chemin (A*) ;
   la simulation ne connaît qu'un lieu par jour. Sans ville, ligne droite.
 - Deux codes visuels jamais mélangés (§7) : déplacement au sol (ruban cyan, tirets bleus pour

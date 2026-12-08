@@ -24,6 +24,7 @@ var decor: Decor
 var traces: Traces
 var rues := Rues.new()
 var pont: Pont
+var lecteur: Lecteur
 var ui: Interface
 var menu: Parametrage
 var habitants := {}  # agent_id -> Habitant
@@ -86,8 +87,12 @@ func _ready() -> void:
 	ui.parametrage_demande.connect(_ouvrir_parametrage)
 	ui.commande.connect(func(nom): pont.envoyer("/commandes", {"commande": nom}))
 	ui.injection.connect(_injecter)
-	ui.rejeu_demande.connect(func(run_id, vitesse): pont.rejouer(run_id, vitesse))
-	ui.direct_demande.connect(func(): pont.passer_en_direct())
+	ui.rejeu_demande.connect(func(run_id, vitesse):
+		lecteur.regler_rejeu(vitesse)
+		pont.rejouer(run_id, vitesse))
+	ui.direct_demande.connect(func():
+		lecteur.regler_direct()
+		pont.passer_en_direct())
 	ui.fiche_fermee.connect(_deselectionner)
 	ui.vue_demandee.connect(definir_vue)
 	ui.quartier_demande.connect(quartier_suivant)
@@ -112,12 +117,17 @@ func _ready() -> void:
 	_suivi_lancement.timeout.connect(func(): pont.obtenir("/lancements"))
 	add_child(_suivi_lancement)
 
+	lecteur = Lecteur.new()  # chaque événement est montré à son heure simulée (8 déc.)
+	add_child(lecteur)
+	lecteur.message_pret.connect(_sur_message)
 	pont = Pont.new()
 	add_child(pont)
-	pont.message_recu.connect(_sur_message)
+	pont.message_recu.connect(lecteur.recevoir)
 	pont.etat_connexion.connect(func(ok, detail): ui.afficher_connexion(detail, ok))
 	pont.reponse.connect(_sur_reponse)
 	_lire_options()
+	if pont.rejeu != "":
+		lecteur.regler_rejeu(pont.vitesse)
 	if pont.rejeu != "" or _capture != "":
 		_menu_au_demarrage = false
 	pont.connecter()
@@ -455,10 +465,10 @@ func _chemin(depart: Vector3, arrivee: Vector3) -> PackedVector3Array:
 
 
 func _duree_marche() -> float:
-	## Durée maximale d'une marche : en rejeu, elle tient dans la durée d'un jour affiché.
-	if pont.rejeu != "":
-		return clampf(0.85 / pont.vitesse, 0.4, 8.0) if pont.vitesse > 0.0 else 0.4
-	return 8.0
+	## Durée maximale d'une marche : le matin d'une journée affichée (le lecteur), jamais au-delà.
+	if lecteur.immediat:
+		return 0.4
+	return clampf(0.3 * lecteur.duree_jour, 0.4, 8.0)
 
 
 func _preparer_places() -> void:
@@ -934,6 +944,7 @@ func _process(delta: float) -> void:
 	_carte_attente -= delta
 	if _carte_attente <= 0.0:
 		_carte_attente = 0.2
+		ui.afficher_heure(lecteur.heure())
 		ui.minicarte.champ = champ_au_sol()
 		ui.minicarte.queue_redraw()
 	var dir := Vector3.ZERO
