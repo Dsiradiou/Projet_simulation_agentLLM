@@ -113,8 +113,9 @@ publié non plus : la fiche montre le premier quartier (domicile) où on l'a vu.
   bougeant en même temps. La scène garde désormais les événements et les montre à leur heure simulée,
   de 07:00 à 22:00 à vitesse régulière, la nuit en accéléré ; le bandeau affiche l'heure montrée. En
   direct, elle a environ un jour de retard sur le calcul (une journée n'est montrée que complète), et
-  la durée d'une journée suit le rythme du run. Reste synchrone : les déplacements du matin, tous datés
-  de 08:00 par la simulation (`HEURE_DEPLACEMENT`) ; les étaler serait une règle du monde.
+  la durée d'une journée suit le rythme du run. En mode autonome, l'agenda des lieux (8 déc.) étale les
+  déplacements sur la journée (départ au premier réveil, retour le soir) ; dans les modes synchrone et
+  asynchrone, tout le monde part encore à 08:00 (`HEURE_DEPLACEMENT`).
 
 ### 2.4 Déplacement physique et transmission d'information (cahier §7)
 

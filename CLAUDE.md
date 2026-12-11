@@ -404,6 +404,14 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   log-normal de moyenne 1 tiré une fois, `dispersion` ; réveils d'un processus de Poisson dans la
   plage, au moins un par jour). Mêmes graine, plafonds d'appels et autres réglages ; variantes
   `configs/dev-autonome-poisson.yaml` et `baseline-dev-autonome-poisson.yaml`.
+- Agenda des lieux (décidé le 8 déc., `rythmes.agenda`, vrai par défaut ; mode autonome seul) : chacun
+  dort à son domicile, part à son premier réveil vers un lieu tiré par les routines de son rôle (météo,
+  distance), peut en changer à ses réveils suivants (reste avec `routines.stabilite`, jamais s'il a un
+  `poste` : pharmaciens, vendeurs) et rentre dans l'heure avant la fin de sa plage (`retour_max_min`).
+  Agenda tiré au début du jour (`Routines.agenda`, générateur par agent et par jour), connu de toutes
+  les phases ; lieu à une heure : `_JourneeAuto.etat_a`. Un propos sur place va aux présents à son heure ;
+  l'usage du flacon suit le lieu où l'agent a passé le plus de temps. Version du monde `2026-12-08`.
+  `agenda: false` redonne le déplacement unique de 08:00 (`baseline-dev-autonome-sans-agenda.yaml`).
 
 ## Décisions encore ouvertes
 

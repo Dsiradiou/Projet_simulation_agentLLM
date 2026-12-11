@@ -37,7 +37,9 @@ RUNS_DIR = Path("runs")
 #   l'historique et le rapport (avant/après), exclus des campagnes.
 # - "2026-11-10" : oubli calibré, flacons selon l'usage, ville à taille et plan urbain.
 # - "2026-11-10b" : premier contact (X2) : seuls les innovateurs achètent à leur première décision.
-VERSION_MONDE = "2026-11-10b"
+# - "2026-12-08" : agenda des lieux en mode autonome (départ du domicile au premier réveil,
+#   changements aux réveils, retour le soir) ; synchrone et asynchrone inchangés.
+VERSION_MONDE = "2026-12-08"
 AVANT_VERSIONS = "sans version (antérieur à la ville)"
 _PAQUETS = ("pydantic", "aiokafka", "redis", "ollama")
 

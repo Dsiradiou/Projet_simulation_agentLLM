@@ -16,7 +16,7 @@ from bus import events as ev
 from llm.routeur import graine_appel
 from replay.bilan import bilan_depuis
 from sim.config import Config, load_config
-from sim.domaine import Canal, Sens, jour
+from sim.domaine import Canal, Sens, Zone, jour
 from sim.orchestrateur import Orchestrateur
 from sim.routines import Routines
 from tests.test_orchestrateur import RUN, AgentScripte, Recorder, config, decision, simple
@@ -285,3 +285,61 @@ def test_baseline_autonome_identique_dans_deux_processus(base: Path) -> None:
     }  # fmt: skip
     assert len(empreintes) == 1 and "" not in empreintes
     assert _empreinte_c0(7, base) not in empreintes
+
+
+# --- agenda des lieux (8 déc.) ------------------------------------------------------------------
+
+
+def test_l_agenda_part_du_domicile_au_premier_reveil_et_y_revient() -> None:
+    cfg = load_config(BASELINE)
+    agents, _ = construire_population(cfg, routeur=None)
+    routines = Routines.du_monde(cfg)
+    baigneur = next(a for a in agents if a.role is Role.BAIGNEUR_OCCASIONNEL)
+    pharmacien = next(a for a in agents if a.role is Role.PHARMACIEN)
+    reveils = (600, 720, 840, 960)
+    for agent in (baigneur, pharmacien):
+        agent.zone = agent.lieu_de(Zone.DOMICILE)
+        agenda = routines.agenda(agent, 3, reveils, 21 * 60, None, poste=False, retour_max=60)
+        assert agenda == routines.agenda(agent, 3, reveils, 21 * 60, None, retour_max=60)
+        if agenda:
+            assert agenda[0][0] == reveils[0]  # il ne part qu'à son premier réveil
+            assert agenda[-1][1] == agent.lieu_de(Zone.DOMICILE)  # et rentre le soir
+            assert 20 * 60 < agenda[-1][0] <= 21 * 60
+            assert [t for t, _ in agenda] == sorted(t for t, _ in agenda)
+    poste = routines.agenda(pharmacien, 3, reveils, 21 * 60, None, poste=True)
+    assert len(poste) <= 2  # au poste jusqu'au retour
+
+
+def test_baseline_autonome_suit_l_agenda_des_lieux() -> None:
+    """Déplacements à toute heure, cohérents d'un événement à l'autre ; chacun agit là où il
+    est ; tout le monde rentre chez soi le soir."""
+    orch, rec = _run_c0(42)
+    moves = rec.of(ev.AgentMove)
+    assert len({(m.sim_time_processed % 1440) // 60 for m in moves}) >= 10
+    position: dict[str, str | None] = {a.agent_id: None for a in orch.agents}
+    for e in rec.events:
+        if isinstance(e, ev.AgentMove):
+            assert position[e.source_agent_id] in (None, e.payload.depuis)
+            position[e.source_agent_id] = e.payload.vers
+        elif isinstance(e, ev.AgentDecision) and position.get(e.source_agent_id) is not None:
+            assert e.zone == position[e.source_agent_id]
+    assert orch.rythmes is not None and orch.routines is not None
+    for agent in orch.agents:
+        if orch.rythmes.a_un_rythme(agent.role) and agent.role in orch.routines.config.roles:
+            assert agent.zone == agent.lieu_de(Zone.DOMICILE)
+
+
+def test_sans_agenda_un_seul_deplacement_a_8_heures() -> None:
+    cfg = load_config(BASELINE)
+    assert cfg.rythmes is not None
+    cfg = cfg.model_copy(update={"rythmes": cfg.rythmes.model_copy(update={"agenda": False})})
+    agents, acteurs = construire_population(cfg, routeur=None)
+    recorder = Recorder()
+    orch = Orchestrateur(
+        cfg, RUN, agents, acteurs, recorder, routines=Routines.du_monde(cfg),
+        commerce=construire_commerce(cfg, agents),
+    )  # fmt: skip
+    asyncio.run(orch.executer(jours=2))
+    decisions = {d.event_id for d in recorder.of(ev.AgentDecision)}
+    routine = [m for m in recorder.of(ev.AgentMove) if not set(m.caused_by) & decisions]
+    assert routine and {m.sim_time_processed % 1440 for m in routine} == {8 * 60}

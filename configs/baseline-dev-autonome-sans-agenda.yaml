@@ -1,0 +1,7 @@
+# Baseline C0 autonome sans agenda des lieux (8 déc.) : un seul déplacement à 08:00, comme avant
+# l'agenda. Même graine et mêmes réveils que baseline-dev-autonome.yaml : à comparer avec lui pour
+# mesurer l'effet de l'agenda sur la diffusion.
+herite_de: baseline-dev-autonome.yaml
+
+rythmes:
+  agenda: false

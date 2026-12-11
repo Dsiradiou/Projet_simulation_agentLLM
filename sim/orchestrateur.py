@@ -99,7 +99,7 @@ from bus.events import (
 from sim.commerce import Commerce
 from sim.config import Config, Mode
 from sim.controle import SourceControle
-from sim.domaine import MINUTES_PAR_JOUR, Canal, concerne, type_de_lieu
+from sim.domaine import MINUTES_PAR_JOUR, Canal, Zone, concerne, type_de_lieu
 from sim.etat import EtatMonde
 from sim.horloge import HorlogePhase, SimClock, ordre_paliers
 from sim.livraison import Boite
@@ -240,6 +240,8 @@ class _JourneeAuto:
 
     matin: dict[str, tuple[str, bool]]
     changements: dict[str, list[tuple[int, str, bool]]] = field(default_factory=dict)
+    # Agenda des lieux (8 déc.) : déplacements tirés au début du jour, connus de toutes les phases.
+    lieux: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
     passages: dict[str, list[int]] = field(default_factory=dict)  # réveils traités, par agent
     perceptions: dict[str, Perception] = field(default_factory=dict)
     manquees: list[UUID] = field(default_factory=list)
@@ -249,12 +251,20 @@ class _JourneeAuto:
     fin: int = 0
 
     def etat_a(self, agent_id: str, minute: int) -> tuple[str, bool]:
-        etat = self.matin[agent_id]
-        for t, zone, porteur in self.changements.get(agent_id, ()):  # dans l'ordre des heures
+        """Lieu et porteur d'un agent à `minute` : le dernier changement venu d'une décision, ou
+        un déplacement plus récent de son agenda."""
+        zone, porteur = self.matin[agent_id]
+        depuis = -1
+        for t, z, p in self.changements.get(agent_id, ()):  # dans l'ordre des heures
             if t > minute:
                 break
-            etat = (zone, porteur)
-        return etat
+            zone, porteur, depuis = z, p, t
+        for t, z in self.lieux.get(agent_id, ()):
+            if t > minute:
+                break
+            if t > depuis:
+                zone = z
+        return zone, porteur
 
 
 @dataclass
@@ -368,6 +378,7 @@ class Orchestrateur:
                 agent.autonome = config.simulation.autonome
         self._evenements_vus: dict[str, set[UUID]] = {}  # perturbations du jour déjà perçues
         self._lus_depuis: dict[str, list[Perception]] = {}  # lus après le premier réveil
+        self._lieu_principal: dict[str, str] = {}  # agenda : lieu de la veille, pour le flacon
 
     # --- boucle principale ------------------------------------------------------------------
 
@@ -425,7 +436,8 @@ class Orchestrateur:
                 await self._publier(event)
             for agent in self.agents:  # usage de la veille, selon le lieu où il l'a passée (X4)
                 if agent.flacon:
-                    usage = self.commerce.config.usage_par_zone.get(type_de_lieu(agent.zone), 1.0)
+                    lieu = self._lieu_principal.get(agent.agent_id, agent.zone)  # agenda : rentré
+                    usage = self.commerce.config.usage_par_zone.get(type_de_lieu(lieu), 1.0)
                     agent.flacon = max(0.0, agent.flacon - usage)
         await self._deplacements_du_matin(minute0)
         await self._statut("en_cours")  # heure simulée courante, lue par le pont (C3)
@@ -678,6 +690,8 @@ class Orchestrateur:
         journee = _JourneeAuto(matin={a.agent_id: (a.zone, a.porteur) for a in self.agents})
         self._evenements_vus = {a.agent_id: set() for a in self.agents}
         reveils = self._reveils_du_jour(jour, minute0)
+        if self._agenda_actif:
+            journee.lieux = self._agenda_du_jour(jour, minute0, reveils)
         self._tampon = []
 
         regles = [a for a in self.agents if a.palier is None]
@@ -692,6 +706,8 @@ class Orchestrateur:
 
         self._perturbations.clear()
         tampon, self._tampon = self._tampon, None
+        if self._agenda_actif:  # avant les décisions de la même minute : il arrive, puis décide
+            tampon = self._fin_d_agenda(minute0, journee) + tampon
         # Tri stable par heure, puis par agent : deux agents à la même minute ne s'entremêlent pas,
         # et l'ordre ne dépend pas de celui où le GPU a rendu leurs réponses.
         tampon.sort(key=lambda e: (e.sim_time_processed, _agent_de(e)))
@@ -724,6 +740,75 @@ class Orchestrateur:
                 heures = (debut, *heures[1:])
             reveils[agent.agent_id] = heures
         return reveils
+
+    @property
+    def _agenda_actif(self) -> bool:
+        """Agenda des lieux (mode autonome, 8 déc.) : il remplace le déplacement de 08:00."""
+        return self.rythmes is not None and self.rythmes.config.agenda and self.routines is not None
+
+    def _agenda_du_jour(
+        self, jour: int, minute0: int, reveils: dict[str, tuple[int, ...]]
+    ) -> dict[str, list[tuple[int, str]]]:
+        """Déplacements de chacun dans la journée, tirés avant toute décision : les agents de
+        toutes les phases savent qui est où à chaque heure."""
+        assert self.rythmes is not None and self.routines is not None
+        config = self.rythmes.config
+        lieux = {}
+        for agent in self.agents:
+            heures = reveils.get(agent.agent_id)
+            if not heures:
+                continue
+            rythme = config.roles[agent.role]
+            lieux[agent.agent_id] = self.routines.agenda(
+                agent, jour, heures, minute0 + rythme.fin, self.meteo,
+                poste=rythme.poste, retour_max=config.retour_max_min,
+            )  # fmt: skip
+        return lieux
+
+    def _fin_d_agenda(self, minute0: int, journee: _JourneeAuto) -> list[Envelope]:
+        """Déplacements de l'agenda, publiés avec la journée (ils citent la météo, F6) ; chacun
+        finit la journée où son agenda le laisse, et le lieu où il l'a surtout passée règle
+        l'usage de son flacon le lendemain (X4)."""
+        cause = (self._meteo_event.event_id,) if self._meteo_event else ()
+        mouvements: list[Envelope] = []
+        soir = minute0 + MINUTES_PAR_JOUR - 1
+        for agent in self.agents:
+            agenda = journee.lieux.get(agent.agent_id, [])
+            for t, vers in agenda:
+                depuis = journee.etat_a(agent.agent_id, t - 1)[0]
+                if depuis == vers:  # une décision l'y a déjà conduit
+                    continue
+                mouvements.append(
+                    AgentMove(
+                        **self._dates(t),
+                        source_agent_id=agent.agent_id,
+                        zone=vers,
+                        caused_by=cause,
+                        payload=AgentMovePayload(depuis=depuis, vers=vers),
+                    )
+                )
+                self.bilan.deplacements += 1
+                journee.fin = max(journee.fin, t)  # les stocks du soir viennent après le retour
+            if agenda:
+                self._lieu_principal[agent.agent_id] = self._lieu_principal_du_jour(
+                    agent, minute0, journee
+                )
+            agent.zone = journee.etat_a(agent.agent_id, soir)[0]
+        return mouvements
+
+    def _lieu_principal_du_jour(self, agent: Agent, minute0: int, journee: _JourneeAuto) -> str:
+        """Lieu, hors domicile, où l'agent a passé le plus de temps ce jour (domicile sinon)."""
+        bornes = sorted(
+            {minute0, minute0 + MINUTES_PAR_JOUR}
+            | {t for t, _ in journee.lieux.get(agent.agent_id, ())}
+            | {t for t, _, _ in journee.changements.get(agent.agent_id, ())}
+        )
+        durees: Counter = Counter()
+        for a, b in itertools.pairwise(bornes):
+            durees[journee.etat_a(agent.agent_id, a)[0]] += b - a
+        domicile = agent.lieu_de(Zone.DOMICILE)
+        dehors = [(d, lieu) for lieu, d in durees.items() if lieu != domicile]
+        return max(dehors)[1] if dehors else domicile
 
     async def _phase_autonome(
         self,
@@ -848,6 +933,8 @@ class Orchestrateur:
         des autres à w − D. Sa notoriété est mise à jour une fois par jour, à son premier réveil,
         avec tout ce qu'il a lu depuis le précédent (décision C du 7 déc.)."""
         d = self.config.simulation.autonome.delai_min_message_min
+        if journee.lieux:  # agenda : là où il est à son réveil
+            agent.zone = journee.etat_a(agent.agent_id, w)[0]
         presents, porteurs = Counter(), Counter()
         for autre in self.agents:
             zone, porteur = (
@@ -909,6 +996,8 @@ class Orchestrateur:
         journee.fin = max(journee.fin, t)
         if decision is None:
             return
+        if journee.lieux:  # agenda : il agit là où il est quand sa réflexion se termine
+            agent.zone = journee.etat_a(agent.agent_id, t)[0]
         achete = False
         if self.commerce is not None:
             resultats: dict[str, Decision | None] = {agent.agent_id: decision}
@@ -923,6 +1012,12 @@ class Orchestrateur:
             return
         for message in messages:
             destinataires = self._destinataires(message)
+            if journee.lieux and message.payload.canal is Canal.ZONE:  # présents à cette heure
+                destinataires = [
+                    a.agent_id
+                    for a in self.agents
+                    if journee.etat_a(a.agent_id, t)[0] == message.zone
+                ]
             self.boite.deposer(message, destinataires)
             for lecteur in destinataires:
                 if lecteur != message.source_agent_id and any(
@@ -1157,8 +1252,9 @@ class Orchestrateur:
 
     async def _deplacements_du_matin(self, minute0: int) -> None:
         """Routines (règles) : chacun gagne la zone du jour avant de décider. La décision du
-        déplacement dépend du temps qu'il fait : il cite la météo du jour (F6)."""
-        if self.routines is None:
+        déplacement dépend du temps qu'il fait : il cite la météo du jour (F6). En mode autonome,
+        l'agenda des lieux les remplace (`_agenda_du_jour`)."""
+        if self.routines is None or self._agenda_actif:
             return
         cause = (self._meteo_event.event_id,) if self._meteo_event else ()
         heure = minute0 + HEURE_DEPLACEMENT

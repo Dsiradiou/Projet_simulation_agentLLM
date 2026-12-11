@@ -268,6 +268,13 @@ class RythmeRole(_Section):
     debut: Annotated[int, Field(ge=0, lt=24 * 60)]
     fin: Annotated[int, Field(ge=0, lt=24 * 60)]
     consultations: PositiveInt
+    poste: bool = Field(
+        default=False,
+        description=(
+            "Agenda des lieux : l'agent reste au lieu de sa première sortie jusqu'à son retour au "
+            "domicile (un pharmacien à sa pharmacie, un vendeur à son point de vente)."
+        ),
+    )
 
     _heures = field_validator("debut", "fin", mode="before")(_minute_du_jour)
 
@@ -303,6 +310,19 @@ class RythmesConfig(_Section):
             "Tirage poisson : écart-type du logarithme du rythme propre à un agent (log-normale de "
             "moyenne 1) ; 0 donne à tous les agents d'un rôle le rythme du rôle."
         ),
+    )
+    agenda: bool = Field(
+        default=True,
+        description=(
+            "Agenda des lieux (8 déc.) : chacun part de son domicile à son premier réveil, peut "
+            "changer de lieu à ses réveils suivants (routines du rôle, météo, distance) et rentre "
+            "le soir. Faux : un seul déplacement à 08:00, comme dans les autres modes."
+        ),
+    )
+    retour_max_min: NonNegativeInt = Field(
+        default=60,
+        description="Agenda : retour au domicile tiré dans ce nombre de minutes avant la fin de "
+        "la plage d'activité.",
     )
     roles: dict[Role, RythmeRole]
 

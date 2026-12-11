@@ -3146,5 +3146,62 @@ Godot). Aucune remarque de ruff.</p>
 de graines), et le sort des informations manquées du 8b.</p>
 </section>
 
+<section class="step">
+<h2>Étape 16 ter, suite — Agenda des lieux en mode autonome</h2>
+<p class="meta">8 décembre 2026, vu dans la scène le 11 décembre · Exigences concernées : C4 (chacun agit à son
+rythme), C6 (aucune information du futur), E1 (mêmes règles en C0 et en C1), E3 (rejeu sans LLM), A5 (selon le
+rôle, jamais selon une catégorie sociale).</p>
+
+<h3>Objectif</h3>
+<p>En mode autonome, chacun se réveillait à ses heures, mais tout le monde changeait encore de lieu à 08:00,
+une fois par jour. Dans la scène, la ville se vidait et se remplissait d'un coup. L'agenda des lieux répartit les
+déplacements sur la journée, en suivant les réveils de chacun.</p>
+
+<h3>Ce qui change</h3>
+<ul>
+  <li><strong>La nuit</strong>, chacun est à son domicile.</li>
+  <li><strong>Au premier réveil</strong>, l'agent part vers un lieu tiré par les routines de son rôle (météo,
+    distance au quartier).</li>
+  <li><strong>Aux réveils suivants</strong>, il reste avec la probabilité <code>routines.stabilite</code>, sinon
+    il tire un autre lieu. Pharmaciens et vendeurs ont un <code>poste</code> : ils ne bougent pas avant le
+    retour.</li>
+  <li><strong>Le soir</strong>, il rentre chez lui dans l'heure qui précède la fin de sa plage
+    (<code>retour_max_min</code>).</li>
+  <li>Un propos tenu sur place va aux présents à son heure ; l'usage du flacon suit le lieu où l'agent a passé
+    le plus de temps.</li>
+</ul>
+<p>L'agenda est tiré au début du jour, avec un générateur par agent et par jour, et toutes les phases le
+connaissent : le 8b voit le même lieu que les autres à la même heure. <code>rythmes.agenda: false</code> redonne
+le déplacement unique de 08:00. Synchrone et asynchrone ne changent pas. Comme la dynamique change, la version
+du monde passe à <code>2026-12-08</code>.</p>
+
+<h3>Ce qui a été fait</h3>
+<table>
+  <tr><th>Fichier</th><th>Rôle</th></tr>
+  <tr><td><code>sim/routines.py</code></td><td><code>Routines.agenda</code> : lieux et heures de la journée d'un agent.</td></tr>
+  <tr><td><code>sim/orchestrateur.py</code></td><td>Lieu d'un agent à une heure (<code>_JourneeAuto.etat_a</code>), déplacements publiés à leur heure, propos sur place remis aux présents, usage du flacon.</td></tr>
+  <tr><td><code>sim/config.py</code>, <code>configs/default.yaml</code></td><td><code>rythmes.agenda</code>, <code>retour_max_min</code>, <code>poste</code> par rôle.</td></tr>
+  <tr><td><code>sim/run.py</code></td><td>Version du monde <code>2026-12-08</code>.</td></tr>
+  <tr><td><code>configs/baseline-dev-autonome-sans-agenda.yaml</code></td><td>La baseline autonome avec l'ancien déplacement, pour comparer.</td></tr>
+  <tr><td><code>tests/test_autonome.py</code></td><td>Départ au premier réveil et retour le soir, agenda reproductible, poste gardé ; en C0, déplacements à toute heure, cohérents d'un événement à l'autre, chacun décide là où il est, tous chez eux le soir ; sans agenda, un seul déplacement à 08:00.</td></tr>
+</table>
+
+<h3>Mesure (C0, 5 graines, 60 jours)</h3>
+<p>Détail : <code>docs/mesures/comparaison_2026-12-08_1124.md</code>. Pic moyen de 49,8 porteurs avec l'agenda,
+51,8 sans ; même jour moyen du pic (J45 contre J44). Au jour 60 : 36,4 ± 10 porteurs avec l'agenda, 44,4 ± 4 sans.
+L'écart reste dans la dispersion entre graines : l'agenda change ce qu'on voit, pas le résultat.</p>
+
+<h3>Vérifications</h3>
+<ul>
+  <li>Rejeu <code>--verifier</code> identique ; même empreinte d'événements en synchrone et en asynchrone.</li>
+  <li>Run <code>20261211-104237-baseline-dev-autonome-s42</code> (10 jours) regardé dans la scène : départs
+    étalés, retours le soir, postes tenus. 1 540 réveils, 1 086 déplacements, aucune violation temporelle.</li>
+</ul>
+
+<h3>Prochaine étape</h3>
+<p>Réveils choisis par l'agent (spécification du 8 déc., à confirmer avant de coder), puis un affichage qui
+accélère les heures sans événement.</p>
+</section>
+
 </body>
 </html>

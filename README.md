@@ -188,6 +188,10 @@ Le mode se choisit dans la configuration (`simulation.mode`).
   avance conservatrice sur l'agenda garantit qu'aucun agent ne voit le futur. Mesuré le 7 déc.
   (`docs/mesures/autonome_2026-12-07.md`) : 9 240 réveils pour 705 appels, autant qu'en
   synchrone, et des messages lus le jour même ; la baseline reste reproductible.
+  Depuis le 8 déc., un agenda des lieux (`rythmes.agenda`) étale les déplacements : chacun part
+  de chez lui à son premier réveil, peut changer de lieu à ses réveils suivants (pharmaciens et
+  vendeurs gardent leur poste) et rentre le soir ; `configs/baseline-dev-autonome-sans-agenda.yaml`
+  garde l'ancien déplacement de 08:00.
 
 ```powershell
 .venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml           # C1, ~25 min

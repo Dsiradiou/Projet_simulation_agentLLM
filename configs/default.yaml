@@ -193,12 +193,19 @@ routines:
 # Tirage `poisson` (8 déc.) : chaque agent a son propre rythme autour de celui de son rôle
 # (log-normal de moyenne 1, `dispersion`), réveils d'un processus de Poisson dans la plage ;
 # même nombre moyen de consultations, `ecart_min` n'y sert pas.
+# Agenda des lieux (8 déc.) : chacun dort à son domicile, part à son premier réveil vers un lieu
+# tiré par les routines de son rôle (météo, distance), peut en changer à ses réveils suivants
+# (il reste avec la probabilité `routines.stabilite`) et rentre dans l'heure qui précède la fin
+# de sa plage (`retour_max_min`). `poste` : reste au lieu de sa première sortie jusqu'au retour.
+# `agenda: false` garde l'ancien déplacement unique de 08:00.
 rythmes:
   tirage: regulier          # regulier | poisson
   ecart_min: 30
   dispersion: 0.5
+  agenda: true
+  retour_max_min: 60
   roles:
-    pharmacien:           {debut: "08:30", fin: "19:30", consultations: 3}
+    pharmacien:           {debut: "08:30", fin: "19:30", consultations: 3, poste: true}
     createur_contenu:     {debut: "08:00", fin: "23:00", consultations: 6}
     journaliste:          {debut: "08:00", fin: "21:00", consultations: 4}
     responsable_marque:   {debut: "08:30", fin: "20:00", consultations: 4}
@@ -206,7 +213,7 @@ rythmes:
     baigneur_occasionnel: {debut: "09:00", fin: "21:00", consultations: 2}
     sceptique:            {debut: "09:00", fin: "22:00", consultations: 2}
     fidele_autre_marque:  {debut: "09:00", fin: "21:00", consultations: 2}
-    vendeur:              {debut: "09:00", fin: "20:00", consultations: 3}
+    vendeur:              {debut: "09:00", fin: "20:00", consultations: 3, poste: true}
     marque_concurrente:   {debut: "10:00", fin: "10:00", consultations: 1}
 
 # Base de connaissances (RAG, étape 12) : avant chaque décision LLM, l'agent retrouve des passages

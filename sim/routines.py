@@ -12,6 +12,11 @@ comme dans les modèles gravitaires de la géographie urbaine) : le poids d'un t
 multiplié par `2^(−d / demi_distance)`, d étant la distance entre le quartier et le lieu de ce type
 qu'il fréquente. Le plan de la ville change ainsi les habitudes : dans une ville linéaire, les
 quartiers des extrémités vont moins au centre. Mêmes tirages, en nombre et en ordre, avec ou sans.
+
+Agenda des lieux (mode autonome, 8 déc., `Routines.agenda`) : au lieu d'un déplacement à 08:00,
+chacun part de chez lui à son premier réveil, peut changer de lieu à ses réveils suivants (mêmes
+poids, même atténuation) et rentre le soir. Générateur à part, par agent et par jour : les tirages
+des routines du matin des autres modes ne changent pas.
 """
 
 import math
@@ -91,6 +96,47 @@ class Routines:
         if agent_id not in self._rngs:
             self._rngs[agent_id] = agent_rng(self.seed, f"{agent_id}:routine")
         return self._rngs[agent_id]
+
+    def agenda(
+        self,
+        agent: Agent,
+        jour: int,
+        reveils: tuple[int, ...],
+        fin: int,
+        meteo: WeatherPayload | None,
+        poste: bool = False,
+        retour_max: int = 60,
+    ) -> list[tuple[int, str]]:
+        """Agenda des lieux d'un agent pour un jour (mode autonome, 8 déc.) : `(minute, lieu)`
+        des déplacements, dans l'ordre. Il part de son lieu du matin (son domicile, sauf au
+        premier jour) à son premier réveil vers le lieu tiré par les routines de son rôle ; à
+        chaque réveil suivant, il reste avec la probabilité `stabilite`, sinon il gagne le lieu
+        tiré (un rôle à `poste` ne bouge plus) ; il rentre chez lui dans les `retour_max` minutes
+        qui précèdent `fin` (fin de sa plage). Générateur propre à l'agent et au jour, et nombre
+        de tirages fixe : l'agenda ne dépend ni des autres agents, ni des décisions, ni des
+        réveils qui n'ont pas lieu (même agenda en C0 et en C1, E1)."""
+        if agent.role not in self.config.roles:
+            return []
+        rng = random.Random(f"{self.seed}:agenda:{jour}:{agent.agent_id}")
+        retour = fin - int(rng.random() * retour_max)
+        temps = temps_de(meteo)
+        domicile = agent.lieu_de(Zone.DOMICILE)
+        attraits = self._attraits.get(domicile)
+        lieu = agent.zone
+        mouvements: list[tuple[int, str]] = []
+        for rang, w in enumerate(reveils):
+            reste = rng.random() < self.config.stabilite  # deux tirages par réveil, toujours
+            zone = tirer_zone(self.config, agent.role, temps, rng, attraits)
+            if w >= retour or zone is None:
+                continue
+            part = rang == 0 or (not poste and not reste)
+            cible = agent.lieu_de(zone)
+            if part and cible != lieu:
+                mouvements.append((w, cible))
+                lieu = cible
+        if lieu != domicile:  # les réveils après le retour ont lieu chez lui
+            mouvements.append((retour, domicile))
+        return mouvements
 
     def deplacements(self, agents: list[Agent], meteo: WeatherPayload | None) -> dict[str, str]:
         """Lieu du jour des agents qui changent de zone ce matin."""
