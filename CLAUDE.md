@@ -4,8 +4,8 @@ Simulation multi-agents pilotée par LLM de la viralité d'une tendance. Projet 
 Casablanca, en binôme, 8 semaines. Soutenance devant jury avec démonstration en direct.
 
 Contexte détaillé (monde, acteurs, architecture, plan d'expériences) : `docs/contexte-projet.md`.
-Énoncé complet et grille d'exigences : `docs/Mondes-Vivants_Projet-5A-IABD.html`.
-Schémas d'architecture : `docs/Architecture_Mondes-Vivants_Creme-solaire.pdf`.
+Énoncé complet et grille d'exigences : `docs/enonce/Mondes-Vivants_Projet-5A-IABD.html`.
+Schémas d'architecture : `docs/architecture/Architecture_Mondes-Vivants_Creme-solaire.pdf`.
 
 ## Méthode de travail
 

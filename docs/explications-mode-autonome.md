@@ -1,7 +1,7 @@
 # Mode autonome : explications pour la soutenance (étape 16 ter)
 
 Notes de préparation, 8 décembre 2026. Mesures de référence : `docs/mesures/autonome_2026-12-07.md`
-et `bilan_mode_autonome.md`.
+et `docs/bilans/bilan-mode-autonome_2026-12-07.md`.
 
 ---
 
@@ -375,5 +375,5 @@ Après le run C1, on a relu tous les événements pour contrôler les règles :
 6. **Démo Godot** : vérifier si la scène anime les heures dans la journée (arcs de message, agents
    qui bougent à leurs heures de réveil). C'est l'argument visuel du mode.
 7. **Rejeu enregistré du run C1 autonome** pour la soutenance, plutôt qu'un run en direct de 23 min.
-8. Ranger `bilan_mode_autonome.md` dans `docs/mesures/`.
+8. Ranger `docs/bilans/bilan-mode-autonome_2026-12-07.md` dans `docs/mesures/`.
 9. Tests instables (ChromaDB, pont) : à régler à l'étape 17 (R3), avant les campagnes de nuit.

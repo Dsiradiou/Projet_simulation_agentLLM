@@ -9,8 +9,10 @@ __pycache__/
 # Secrets : seul .env.example est versionné
 .env
 
-# Sorties de runs (un run de démonstration sera ajouté explicitement à l'étape 18)
-runs/
+# Sorties de runs : seuls les deux runs du rendu sont versionnés (rejouables sans LLM)
+runs/*
+!runs/20261217-160036-soutenance-60ag-s42/
+!runs/20261217-165125-baseline-soutenance-60ag-s42/
 
 # Données des conteneurs Docker
 docker-data/

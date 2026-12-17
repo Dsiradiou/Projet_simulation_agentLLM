@@ -1439,9 +1439,9 @@ graphique avec les modèles de langage.</p>
 <p>Les trois tournent à 60 images par seconde (plafond de l'écran). <strong>Le binôme a choisi la
 maquette A</strong> : c'est la plus proche d'un vrai lieu, avec des bâtiments distincts par zone et
 une vraie plage. Les maquettes restent dans <code>godot/maquettes/</code> et
-<code>docs/maquettes/</code>.</p>
-<p><img src="../maquettes/maquette-A.png" alt="Maquette A" style="width:100%"></p>
-<p><img src="../maquettes/maquette-B.png" alt="Maquette B" style="width:49%"> <img src="../maquettes/maquette-C.png" alt="Maquette C" style="width:49%"></p>
+<code>docs/visuel/maquettes/</code>.</p>
+<p><img src="../visuel/maquettes/maquette-A.png" alt="Maquette A" style="width:100%"></p>
+<p><img src="../visuel/maquettes/maquette-B.png" alt="Maquette B" style="width:49%"> <img src="../visuel/maquettes/maquette-C.png" alt="Maquette C" style="width:49%"></p>
 
 <h3>2. La scène définitive</h3>
 <table>
@@ -1486,12 +1486,12 @@ flèches pour se déplacer.</p>
 <p><strong>En rejeu</strong>, sur la tranche LLM de l'étape 9 : on voit la polémique arriver
 au jour 3, puis le pharmacien critiquer et publier, et sa critique s'afficher sur l'écran de la
 place et dans le fil.</p>
-<p><img src="../scene/rejeu-tranche.png" alt="Rejeu de la tranche" style="width:100%"></p>
+<p><img src="../visuel/scene/rejeu-tranche.png" alt="Rejeu de la tranche" style="width:100%"></p>
 <p><strong>En direct</strong>, avec la population complète (119 agents factices) et une vague de
 chaleur injectée sur la plage pendant le run : la plage est surlignée au jour suivant, et la fiche
 du pharmacien est complétée par l'état Redis. Le run garde un historique complet (1 529 événements
 publiés, 1 529 enregistrés, plus l'injection).</p>
-<p><img src="../scene/direct-population.png" alt="Direct, population complète" style="width:100%"></p>
+<p><img src="../visuel/scene/direct-population.png" alt="Direct, population complète" style="width:100%"></p>
 
 <h3>Défauts trouvés et corrigés</h3>
 <ul>
@@ -2448,9 +2448,9 @@ chaque type. Étape ajoutée au plan à la demande du binôme, avant les campagn
     l'air ondule, banc de nuages à l'horizon. Les premiers nuages, placés au-dessus de la ville, la
     masquaient en vue plongeante : ils ont été repoussés derrière elle.</li>
 </ul>
-<p><img src="../scene/parametrage.png" alt="Interface de paramétrage" style="width:100%"></p>
-<p><img src="../scene/zones-multiples.png" alt="Rejeu d'un run à trois plages, deux pharmacies et deux domiciles" style="width:100%"></p>
-<p><img src="../scene/meteo-orage.png" alt="Orage : pluie battante, ciel sombre, éclair" style="width:100%"></p>
+<p><img src="../visuel/scene/parametrage.png" alt="Interface de paramétrage" style="width:100%"></p>
+<p><img src="../visuel/scene/zones-multiples.png" alt="Rejeu d'un run à trois plages, deux pharmacies et deux domiciles" style="width:100%"></p>
+<p><img src="../visuel/scene/meteo-orage.png" alt="Orage : pluie battante, ciel sombre, éclair" style="width:100%"></p>
 
 <h3>Vérifications</h3>
 <ul>
@@ -2997,7 +2997,7 @@ campagnes permet de l'y inclure, au lieu de les relancer.</p>
   <li>Le délai minimum entre deux réflexions et le plafond d'appels par agent.</li>
   <li>L'hypothèse à formuler avant de mesurer, et les configurations des campagnes qui utiliseront ce mode.</li>
 </ul>
-<p>Détail de la proposition : <code>docs/presentation-technique_2026-12-02.pdf</code>, section 11.</p>
+<p>Détail de la proposition : <code>docs/presentations/presentation-technique_2026-12-02.pdf</code>, section 11.</p>
 </section>
 
 <section class="step">

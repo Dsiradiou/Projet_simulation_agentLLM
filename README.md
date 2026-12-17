@@ -6,6 +6,52 @@ déclin d'un produit, et surtout l'évolution du **sens** que chaque groupe lui 
 Projet de 5ᵉ année, option IA & Big Data, EIGSI Casablanca. Travail en binôme sur 8 semaines,
 soutenance avec démonstration en direct.
 
+## Rendu
+
+| Élément demandé | Où le trouver |
+| --- | --- |
+| Lancer la simulation sur une autre machine | [Démarrage rapide](#démarrage-rapide), puis [Installation](#installation) et [Lancer un run](#lancer-un-run) |
+| Schéma de l'architecture (composants, flux, stockages) | [`docs/architecture/architecture.md`](docs/architecture/architecture.md) et [le PDF des schémas](docs/architecture/Architecture_Mondes-Vivants_Creme-solaire.pdf) |
+| Justification des choix techniques | [`docs/choix-techniques.md`](docs/choix-techniques.md), mesures dans [`docs/mesures/`](docs/mesures/) |
+| Contrat d'événements (topics, schémas) | [`docs/evenements/`](docs/evenements/README.md) (JSON Schema dans `schemas/`) |
+| Corpus fictif du monde | [`corpus/`](corpus/README.md) (37 documents dans `corpus/documents/`) |
+| Runs enregistrés, rejouables sans LLM | [`runs/`](runs/) : run de soutenance C1 `20261217-160036-soutenance-60ag-s42` et sa baseline C0 `20261217-165125-baseline-soutenance-60ag-s42` |
+| Rapport technique | [`docs/rapport-technique.md`](docs/rapport-technique.md), analyse détaillée dans [`docs/resultats/`](docs/resultats/) |
+| Journal de bord | [`journal-de-bord.pdf`](journal-de-bord.pdf) |
+
+## Démarrage rapide
+
+Prérequis : Python 3.12, Docker, Ollama avec un GPU NVIDIA de 8 Go de VRAM (détail dans
+[Installation](#installation)).
+
+```powershell
+# installer
+py -V:3.12 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.lock
+.venv\Scripts\python -m pip install -e . --no-deps
+copy .env.example .env
+ollama pull qwen3:1.7b ; ollama pull qwen3:4b ; ollama pull qwen3:8b ; ollama pull bge-m3
+
+# rejouer le run de soutenance : ni Docker, ni Ollama, ni LLM
+.venv\Scripts\python -m replay.rejeu 20261217-160036-soutenance-60ag-s42 --verifier
+
+# lancer une simulation
+docker compose up -d --wait
+.venv\Scripts\python -m bus.topics
+.venv\Scripts\python -m sim.run --config configs/dev.yaml
+```
+
+Ce qui se choisit, dans un fichier de `configs/` (une variante hérite de `default.yaml` avec
+`herite_de` et ne précise que ce qui change) ou dans l'interface de paramétrage de la scène :
+
+| Réglage | Clé | Exemple |
+| --- | --- | --- |
+| Nombre d'agents | `population` (un nombre par rôle) | `configs/dev.yaml` : 60 agents ; `configs/default.yaml` : 120 |
+| Mode d'exécution | `simulation.mode` | `synchrone`, `asynchrone` (`configs/dev-asynchrone.yaml`) ou `autonome` (`configs/dev-autonome.yaml`) |
+| Modèles | `llm.modeles` (`grand`, `moyen`, `petit`) | `qwen3:8b`, `qwen3:4b`, `qwen3:1.7b` ; un même modèle partout pour les configurations C2 et C3 |
+| Règles seules (baseline C0) | `agents.moteur: regles` | `configs/baseline-dev.yaml` |
+| Durée et graine | `simulation.duree_jours`, `--jours`, `--graine` | `sim.run --config configs/dev.yaml --jours 30 --graine 7` |
+
 ## Le monde simulé
 
 Un été de 90 jours simulés (un pas = un jour) autour du lancement d'une **crème solaire** identique
@@ -26,7 +72,9 @@ sur des marques réelles.
 - **Population hybride** : agents LLM de trois tailles (Qwen3 1.7b, 4b, 8b), attribuées selon le
   rôle et l'expérience, plus des agents à règles (météo, vendeurs, marque concurrente, fidèles).
 
-## Architecture prévue
+## Architecture
+
+Schéma complet, topics et lieux de stockage : [`docs/architecture/architecture.md`](docs/architecture/architecture.md).
 
 ```
 Godot 4 (3D)  <--WebSocket-->  Pont FastAPI
@@ -82,7 +130,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 ter | Affichage adaptatif : heures sans événement accélérées dans la scène | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
-| 18 | Préparation de la soutenance | à venir |
+| 18 | Préparation de la soutenance : rendu, rapport technique, run de soutenance | en cours |
 
 ## Installation
 
@@ -242,7 +290,7 @@ brume, pluie, orage avec éclairs (perturbation injectée), air qui ondule et co
 canicule, nuages à l'horizon (étape 15 bis). Clic sur un habitant : sa fiche (D2). Panneau
 du bas : injecter une perturbation, pause, reprise, arrêt (D3), ou choisir un run à rejouer.
 Caméra : molette, clic droit, flèches. Les maquettes comparées sont dans
-[`docs/maquettes/`](docs/maquettes/).
+[`docs/visuel/maquettes/`](docs/visuel/maquettes/).
 
 **Ville vivante et modes d'observation (1er déc.).** D'après l'atlas et le cahier des spécifications
 visuelles ([`docs/visuel/`](docs/visuel/), bilan dans
@@ -407,18 +455,25 @@ produit : ce qui converge quand même vient du modèle, pas des échanges (B3).
 | `corpus/` | Documents fictifs du monde et jeu de référence de la récupération |
 | `godot/` | Projet Godot : scène 3D (`scripts/`, `scenes/`), modèles CC0 (`assets/`), maquettes |
 | `configs/` | Configurations de runs (YAML) |
+| `runs/` | Runs enregistrés (seuls les runs du rendu sont versionnés) |
 | `tests/` | Tests automatisés |
-| `docs/` | Conception, énoncé, journal de bord |
+| `docs/` | Rapport, architecture, choix techniques, contrat d'événements, mesures, journal de bord |
 
 ## Documentation
 
-- [`docs/contexte-projet.md`](docs/contexte-projet.md) : décisions de conception et leurs raisons.
-- [`docs/pont.md`](docs/pont.md) : routes et messages du pont, pour l'interface.
-- [`docs/evenements/`](docs/evenements/README.md) : contrat d'événements (enveloppe, 12 types,
-  JSON Schema), généré depuis le code.
-- [`docs/mesures/`](docs/mesures/) : benchmark des modèles sur la machine de référence.
-- [`docs/Architecture_Mondes-Vivants_Creme-solaire.pdf`](docs/Architecture_Mondes-Vivants_Creme-solaire.pdf) :
-  schémas d'architecture et dimensionnement.
-- [`docs/Mondes-Vivants_Projet-5A-IABD.html`](docs/Mondes-Vivants_Projet-5A-IABD.html) : énoncé et
-  grille d'exigences.
-- [`journal-de-bord.pdf`](journal-de-bord.pdf) : ce qui a été fait à chaque étape, et pourquoi.
+| Document | Contenu |
+| --- | --- |
+| [`docs/rapport-technique.md`](docs/rapport-technique.md) | Rapport technique : monde, architecture, agents, temps, résultats, limites |
+| [`docs/architecture/`](docs/architecture/architecture.md) | Schéma des composants, flux d'événements, lieux de stockage ; PDF des schémas et du dimensionnement |
+| [`docs/choix-techniques.md`](docs/choix-techniques.md) | Options envisagées, décisions, mesures qui les appuient |
+| [`docs/evenements/`](docs/evenements/README.md) | Contrat d'événements (enveloppe, 16 types, JSON Schema), généré depuis le code |
+| [`docs/resultats/`](docs/resultats/) | Analyse du run de soutenance et figures |
+| [`docs/mesures/`](docs/mesures/) | Mesures datées : benchmark, couche LLM, RAG, comparaisons, indicateurs, horloges |
+| [`docs/bilans/`](docs/bilans/) | Bilans de runs de développement (1er et 7 déc.) |
+| [`docs/contexte-projet.md`](docs/contexte-projet.md) | Conception détaillée, risques, constats ouverts, journal des décisions |
+| [`docs/explications-mode-autonome.md`](docs/explications-mode-autonome.md) | Fonctionnement du mode autonome |
+| [`docs/pont.md`](docs/pont.md) | Routes et messages du pont, pour l'interface |
+| [`docs/visuel/`](docs/visuel/) | Spécifications visuelles, maquettes, captures de la scène |
+| [`docs/presentations/`](docs/presentations/) | Présentations techniques intermédiaires |
+| [`docs/enonce/`](docs/enonce/Mondes-Vivants_Projet-5A-IABD.html) | Énoncé et grille d'exigences |
+| [`journal-de-bord.pdf`](journal-de-bord.pdf) | Ce qui a été fait à chaque étape, et pourquoi |
