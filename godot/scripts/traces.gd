@@ -161,11 +161,14 @@ func transmission(depuis: Vector3, vers: Vector3) -> void:
 	impulsion.material_override = _materiau(COULEUR_TRANSMISSION, 4.0)
 	impulsion.position = points[0]
 	add_child(impulsion)
-	var t := create_tween()
+	# Chaque animation appartient à son objet : la couche vidée en cours de route (nouveau run,
+	# rejeu), elle s'arrête avec lui au lieu d'agir sur un objet libéré (17 déc.).
+	var t := impulsion.create_tween()
 	t.tween_method(func(x: float): impulsion.position = _le_long(points, x), 0.0, 1.0, 1.4)
 	t.tween_callback(impulsion.queue_free)
-	t.tween_interval(1.6)
-	t.tween_callback(arc.queue_free)
+	var fin := arc.create_tween()
+	fin.tween_interval(3.0)
+	fin.tween_callback(arc.queue_free)
 
 
 func onde(centre: Vector3, couleur := COULEUR_TRANSMISSION) -> void:
@@ -180,7 +183,7 @@ func onde(centre: Vector3, couleur := COULEUR_TRANSMISSION) -> void:
 	anneau.position = centre + Vector3(0, HAUTEUR + 0.05, 0)
 	anneau.scale = Vector3(1, 0.2, 1)
 	add_child(anneau)
-	var t := create_tween()
+	var t := anneau.create_tween()  # s'arrête avec l'anneau si la couche est vidée
 	t.tween_property(anneau, "scale", Vector3(5, 0.2, 5), 1.6)
 	t.tween_callback(anneau.queue_free)
 

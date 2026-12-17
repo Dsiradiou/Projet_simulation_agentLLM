@@ -294,6 +294,20 @@ func _initialize() -> void:
 	monde._sur_reponse("/lancements", 200, {"statut": "echec", "code": 1, "dernieres_lignes": ["Erreur : modèles absents : qwen3:8b"]})
 	verifier(menu.est_ouvert() and menu._retour.text.contains("modèles absents") and monde._suivi_lancement.is_stopped(), "un run en échec rouvre le menu avec sa sortie")
 
+	# 17 déc. : le pilotage déplié reste posé sur le bas de la fenêtre (il en sortait par le bas).
+	var controle: Control = monde.ui._controle
+	var bas := controle.get_viewport_rect().size.y
+	var replie := controle.get_global_rect()
+	monde.ui.deplier_pilotage(true)
+	await process_frame
+	await process_frame
+	var deplie := controle.get_global_rect()
+	verifier(deplie.end.y <= bas and is_equal_approx(deplie.end.y, replie.end.y) and deplie.size.y > replie.size.y + 100, "le pilotage déplié grandit vers le haut, dans la fenêtre (%s → %s)" % [replie, deplie])
+	monde.ui.deplier_pilotage(false)
+	await process_frame
+	await process_frame
+	verifier(is_equal_approx(controle.get_global_rect().size.y, replie.size.y) and is_equal_approx(controle.get_global_rect().end.y, replie.end.y), "replié, il reprend sa place")
+
 	_tester_lecteur()
 
 	print("test_monde : %s" % ("OK" if _echecs == 0 else "%d échec(s)" % _echecs))
@@ -314,9 +328,13 @@ func _tester_lecteur() -> void:
 	lec.avancer(5.0)
 	verifier(rendus.size() == 2, "rien n'est montré tant que la journée n'est pas complète")
 	lec.recevoir({"type": "horloge.fin_jour", "sim_time_occurred": 1439, "payload": {}})
-	lec.avancer(0.02)  # nuit accélérée jusqu'à 07:00, puis 07:00 à 07:09 environ
-	verifier(rendus.size() == 2 and lec.heure() == "07:09", "la nuit passe vite, la matinée à vitesse normale (%s)" % lec.heure())
-	lec.avancer(0.06)
+	# 17 déc. : fenêtres de 07:45 à 08:30, 09:45 à 10:30, 14:45 à 15:30 ; peu couvert, donc vitesse
+	# normale au plancher (180 min pour 0,9 s, 200 min/s), 40 fois plus vite hors des fenêtres.
+	lec.avancer(0.05)
+	verifier(rendus.size() == 2 and lec.accelere and lec.heure() == "06:40", "les heures sans événement passent vite (%s)" % lec.heure())
+	lec.avancer(0.025)  # 07:45 atteint en 0,008125 s, puis 0,016875 s à vitesse normale
+	verifier(rendus.size() == 2 and not lec.accelere and lec.heure() == "07:48", "à l'approche d'un événement, vitesse normale (%s)" % lec.heure())
+	lec.avancer(0.07)
 	verifier(rendus.size() == 3 and rendus[2] == "agent.deplacement@480", "le déplacement de 08:00 est montré à son heure")
 	lec.avancer(10.0)
 	verifier(rendus.slice(3) == ["agent.message@600", "agent.decision@900", "horloge.fin_jour@1439"], "dans l'ordre des heures, sans dépasser la fin du jour : %s" % [rendus])
@@ -341,4 +359,29 @@ func _tester_lecteur() -> void:
 	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 600, "payload": {}})
 	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 2000, "payload": {}})
 	verifier(rendus.size() == 3, "rejeu sans vitesse : tout est montré sans attendre")
+
+	rendus.clear()  # 17 déc. : un réveil choisi en pleine nuit n'est pas sauté
+	lec.regler_rejeu(1.0)
+	lec.recevoir({"type": "pont.rejeu", "run_id": "r4"})
+	lec.recevoir({"type": "horloge.pas", "sim_time_occurred": 0, "payload": {"jour": 1}})
+	lec.recevoir({"type": "agent.decision", "sim_time_occurred": 135, "payload": {}})
+	lec.recevoir({"type": "indicateur.valeur", "sim_time_occurred": 600, "payload": {}})
+	lec.recevoir({"type": "horloge.fin_jour", "sim_time_occurred": 1439, "payload": {}})
+	lec.avancer(0.02)  # 02:00 atteint en 0,015 s, puis une minute à vitesse normale
+	verifier(rendus.size() == 2 and not lec.accelere and lec.heure() == "02:01", "un événement de nuit est montré à vitesse normale (%s)" % lec.heure())
+	lec.avancer(0.08)
+	verifier(rendus.size() == 3 and rendus[2] == "agent.decision@135", "la décision de 02:15 est montrée à son heure")
+	lec.avancer(0.25)  # fin de la fenêtre à 02:45, puis l'indicateur de 10:00 passe sans ralentir
+	verifier(lec.accelere and rendus.size() == 4, "un indicateur n'ouvre pas de fenêtre : la matinée reste accélérée (%s)" % lec.heure())
+
+	rendus.clear()  # une journée pleine d'événements garde sa durée (0,9 s ici)
+	lec.recevoir({"type": "pont.rejeu", "run_id": "r5"})
+	lec.recevoir({"type": "horloge.pas", "sim_time_occurred": 0, "payload": {"jour": 1}})
+	for k in 48:
+		lec.recevoir({"type": "agent.decision", "sim_time_occurred": k * 30, "payload": {}})
+	lec.recevoir({"type": "horloge.fin_jour", "sim_time_occurred": 1439, "payload": {}})
+	lec.avancer(0.85)
+	verifier(lec.horloge < 1439.0 and not lec.accelere, "journée couverte : vitesse normale tout le jour (%s)" % lec.heure())
+	lec.avancer(0.1)
+	verifier(lec.horloge == 1439.0 and lec.en_attente() == 0, "et la journée dure toujours duree_jour")
 	lec.free()

@@ -3304,5 +3304,72 @@ l'agenda des lieux : l'écart ne vient pas des seuls réveils choisis).</p>
 00:00 à 23:59), puis la place du mode autonome dans les campagnes.</p>
 </section>
 
+<section class="step">
+<h2>Étape 16 ter, suite — Affichage adaptatif dans la scène</h2>
+<p class="meta">17 décembre 2026 · Exigences concernées : D1 (visualisation), C3 (temps simulé distinct du temps
+réel). Représentation seule : la simulation, le pont et les journaux ne changent pas.</p>
+
+<h3>Objectif</h3>
+<p>L'horloge d'affichage du 8 déc. montrait 07:00–22:00 à vitesse régulière et accélérait la nuit. Avec les
+réveils choisis, des agents décident à 02:15 : ces décisions passaient en accéléré, et une matinée sans rien
+se regardait à vitesse normale. Ce qui décide de la vitesse doit être ce qui se passe, pas l'heure.</p>
+
+<h3>Ce qui change</h3>
+<ul>
+  <li><strong>Fenêtres d'activité</strong> : chaque événement visible (décision, déplacement, message,
+    découverte ou oubli, météo, perturbation, stock) ouvre une fenêtre jouée à vitesse normale, de 15 min
+    avant à 30 min après lui. Horloge, indicateurs, souvenirs et commandes n'en ouvrent pas.</li>
+  <li><strong>Hors des fenêtres</strong>, l'horloge défile 40 fois plus vite, la nuit comme le jour. Le bandeau
+    ajoute « » » après l'heure ; la légende le dit.</li>
+  <li><strong>Une journée garde sa durée</strong> (<code>duree_jour</code>, réglée sur le rythme du run en direct
+    et sur la vitesse en rejeu) : la vitesse normale est calculée jour par jour d'après le temps couvert par les
+    fenêtres. Plancher : une fenêtre ne défile jamais à moins de 3 h simulées par journée affichée.</li>
+  <li>Inchangé : jamais au-delà de la dernière fin de jour reçue, rattrapage au-delà d'un jour de retard,
+    rejeu sans vitesse rendu d'un coup.</li>
+</ul>
+
+<h3>Ce qui a été fait</h3>
+<table>
+  <tr><th>Fichier</th><th>Rôle</th></tr>
+  <tr><td><code>godot/scripts/lecteur.gd</code></td><td>Minutes des événements visibles gardées après leur rendu, tronçons fenêtre / accéléré, vitesse normale par jour (<code>_minutes_couvertes</code>), indicateur <code>accelere</code>.</td></tr>
+  <tr><td><code>godot/scripts/monde.gd</code>, <code>interface.gd</code></td><td>« » » après l'heure du bandeau, phrase de la légende.</td></tr>
+  <tr><td><code>godot/tests/test_monde.gd</code></td><td>Heures vides accélérées, vitesse normale à l'approche d'un événement, événement de 02:15 montré à vitesse normale, un indicateur n'ouvre pas de fenêtre, journée pleine dans sa durée.</td></tr>
+</table>
+
+<h3>Mesure sur des runs enregistrés</h3>
+<p>Part de la journée jouée à vitesse normale (médiane par jour), avec la même règle :</p>
+<table>
+  <tr><th>Run</th><th>Part à vitesse normale</th><th>Événements avant 06:00</th></tr>
+  <tr><td>Synchrone C0 (<code>20261207-204007-baseline-dev-s42</code>)</td><td>12 %</td><td>86</td></tr>
+  <tr><td>Autonome C1 (<code>20261207-213444-dev-autonome-s42</code>)</td><td>26 %</td><td>86</td></tr>
+  <tr><td>Autonome C0 avec agenda (<code>20261211-104237-baseline-dev-autonome-s42</code>)</td><td>57 %</td><td>13</td></tr>
+  <tr><td>Réveils choisis C1 (<code>20261211-113622-dev-autonome-choix-s42</code>)</td><td>75 %</td><td>267</td></tr>
+</table>
+<p>En synchrone, la journée se résume aux départs de 08:00 et aux décisions de 10:00 ; avec les réveils choisis,
+267 événements nocturnes, auparavant passés en accéléré, se voient désormais.</p>
+
+<h3>Deux corrections de la scène, au passage</h3>
+<ul>
+  <li><strong>Panneau de pilotage</strong> (injection, rejeu) : déplié, il sortait de la fenêtre par le bas.
+    Ancré en bas à gauche, il devait grandir vers le haut, mais le bouton qui le déplie recalculait sa taille
+    depuis son coin haut. Il reprend désormais sa taille en restant posé sur le bas de la fenêtre, et un long
+    message de retour passe à la ligne (<code>interface.gd</code>). Option <code>--pilotage</code> : la scène
+    démarre avec le panneau déplié.</li>
+  <li><strong>Animations des messages</strong> (arc doré, onde) : rattachées à la couche des tracés, elles
+    continuaient quand un nouveau run ou un rejeu vidait la couche, et agissaient sur un objet libéré (erreur de
+    script). Chacune appartient maintenant à son objet et s'arrête avec lui (<code>traces.gd</code>).</li>
+</ul>
+
+<h3>Vérifications</h3>
+<ul>
+  <li>Test de la scène (<code>pytest -m godot</code>) : OK, avec le panneau déplié puis replié (reste dans la
+    fenêtre, reprend sa place).</li>
+  <li>Capture de la scène avec le panneau déplié (1 600 × 900) : entièrement visible, au-dessus du bord bas.</li>
+</ul>
+
+<h3>Prochaine étape</h3>
+<p>Trancher la place du mode autonome et des réveils choisis dans les campagnes, puis les campagnes.</p>
+</section>
+
 </body>
 </html>

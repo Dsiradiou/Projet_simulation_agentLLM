@@ -13,7 +13,7 @@
 # l'interface. Rien de tout cela ne change la simulation : la scène dessine ce qu'elle reçoit.
 #
 # Options (après `--`) : --pont http://127.0.0.1:8000  --rejeu <run_id>  --vitesse 2
-#   --parametrage (ouvre l'interface de paramétrage dès le démarrage)
+#   --parametrage (ouvre l'interface de paramétrage dès le démarrage)  --pilotage (pilotage déplié)
 #   --vue global|suivi|interactions  --plan-proche (caméra rapprochée au démarrage)
 #   et, pour les vérifications automatiques : --capture fichier.png --apres 8 --inspecter <agent_id>
 extends Node3D
@@ -133,6 +133,8 @@ func _ready() -> void:
 	pont.connecter()
 	pont.obtenir("/runs")
 	pont.obtenir("/lancements")  # un run lancé plus tôt par le pont est suivi jusqu'au bout
+	if OS.get_cmdline_user_args().has("--pilotage"):
+		ui.deplier_pilotage(true)
 	if OS.get_cmdline_user_args().has("--parametrage"):
 		_menu_au_demarrage = false
 		_ouvrir_parametrage()
@@ -944,7 +946,7 @@ func _process(delta: float) -> void:
 	_carte_attente -= delta
 	if _carte_attente <= 0.0:
 		_carte_attente = 0.2
-		ui.afficher_heure(lecteur.heure())
+		ui.afficher_heure(lecteur.heure() + (" »" if lecteur.accelere else ""))  # » : heures sans événement accélérées
 		ui.minicarte.champ = champ_au_sol()
 		ui.minicarte.queue_redraw()
 	var dir := Vector3.ZERO

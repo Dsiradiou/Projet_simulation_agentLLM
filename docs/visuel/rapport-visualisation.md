@@ -111,7 +111,7 @@ publié non plus : la fiche montre le premier quartier (domicile) où on l'a vu.
   elle l'a finie de calculer (en modes asynchrone et autonome, les décisions arrivent d'un bloc à la
   fin du jour). Appliquées dès réception, elles donnaient de longues immobilités puis tout le monde
   bougeant en même temps. La scène garde désormais les événements et les montre à leur heure simulée,
-  de 07:00 à 22:00 à vitesse régulière, la nuit en accéléré ; le bandeau affiche l'heure montrée. En
+  autour de chaque événement visible à vitesse normale, les heures sans événement en accéléré, nuit comprise (affichage adaptatif, 17 déc. ; le bandeau affiche l'heure montrée, suivie de » en accéléré). En
   direct, elle a environ un jour de retard sur le calcul (une journée n'est montrée que complète), et
   la durée d'une journée suit le rythme du run. En mode autonome, l'agenda des lieux (8 déc.) étale les
   déplacements sur la journée (départ au premier réveil, retour le soir) ; dans les modes synchrone et

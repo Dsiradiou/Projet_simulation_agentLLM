@@ -73,6 +73,8 @@ var _periode: OptionButton
 var _densite: OptionButton
 var _aide_vue: Label
 var _pilotage: VBoxContainer
+var _plier: Button
+var _controle: PanelContainer
 var minicarte: MiniCarte
 var _panneaux: Array[Control] = []
 var _gauche: VBoxContainer
@@ -481,7 +483,7 @@ func _panneau_legende(couleurs: Dictionary) -> void:
 	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_TRANSMISSION), "Message transmis"))
 	col.add_child(_entree(Picto.new("anneau", Traces.COULEUR_REGROUPEMENT), "Regroupement (3 et plus)"))
 	col.add_child(_entree(Picto.new("arc", Traces.COULEUR_RESEAU), "Lien (se sont parlé)"))
-	var note := _label("Les trajets suivent les rues : la simulation\nne donne que le lieu de chaque jour. Journées\nmontrées à leurs heures (direct : 1 jour de retard).", 11)
+	var note := _label("Les trajets suivent les rues : la simulation\nne donne que le lieu de chaque jour. Journées\nmontrées à leurs heures (direct : 1 jour de retard) ;\nheure suivie de » : moments sans événement accélérés.", 11)
 	note.modulate = Color(1, 1, 1, 0.65)
 	col.add_child(note)
 
@@ -543,14 +545,10 @@ func _panneau_controle() -> void:
 	_pilotage = VBoxContainer.new()
 	_pilotage.add_theme_constant_override("separation", 6)
 	col.add_child(_pilotage)
-	var plier := _bouton("▸", func(): pass)
-	plier.tooltip_text = "Afficher ou replier le pilotage"
-	plier.pressed.connect(func():
-		_pilotage.visible = not _pilotage.visible
-		_legende.visible = not _pilotage.visible  # la légende laisse la place au pilotage déplié
-		plier.text = "▾" if _pilotage.visible else "▸"
-		p.reset_size())
-	tete.add_child(plier)
+	_plier = _bouton("▸", func(): deplier_pilotage(not _pilotage.visible))
+	_plier.tooltip_text = "Afficher ou replier le pilotage"
+	tete.add_child(_plier)
+	_controle = p
 	_pilotage.add_child(_label("Injecter une perturbation (effet au début du jour suivant)", 14))
 	var ligne := HBoxContainer.new()
 	_pilotage.add_child(ligne)
@@ -569,6 +567,7 @@ func _panneau_controle() -> void:
 	ligne.add_child(envoyer)
 	_boutons_direct.append(envoyer)
 	_retour = _label("", 13)
+	_retour.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # un long retour ne déborde pas de la fenêtre
 	_pilotage.add_child(_retour)
 
 	var rejeu := HBoxContainer.new()
@@ -589,6 +588,21 @@ func _panneau_controle() -> void:
 			rejeu_demande.emit(_runs.get_item_metadata(_runs.selected), _vitesse.value)))
 	rejeu.add_child(_bouton("Direct", func(): direct_demande.emit()))
 	_pilotage.visible = false  # replié au départ : la scène d'abord (§9) ; un clic le déplie
+
+
+func deplier_pilotage(oui: bool) -> void:
+	_pilotage.visible = oui
+	_legende.visible = not oui  # la légende laisse la place au pilotage déplié
+	_plier.text = "▾" if oui else "▸"
+	_recaler_en_bas.call_deferred(_controle)
+
+
+func _recaler_en_bas(p: Control) -> void:
+	## 17 déc. : le panneau reprend sa taille minimale en restant posé sur le bas de la fenêtre.
+	## (`reset_size` gardait le coin haut : le pilotage déplié sortait de la fenêtre par le bas.)
+	## Hauteur et largeur nulles : Godot les porte au minimum, vers le haut (`grow_vertical`).
+	p.offset_top = p.offset_bottom
+	p.offset_right = p.offset_left
 
 
 func _panneau_minicarte() -> void:

@@ -132,7 +132,7 @@ Depuis la racine, avec l'environnement `.venv` (Python 3.12) :
 | Console en direct | `.venv\Scripts\python -m bus.console` (avant le run, second terminal) |
 | Rejeu sans LLM | `.venv\Scripts\python -m replay.rejeu <run_id>` (`--verifier` : bilan identique ?) |
 | Pont FastAPI | `.venv\Scripts\python -m bridge` (puis `python -m bridge.client`) ; référence `docs/pont.md` |
-| Scène Godot | `<GODOT_BIN> --path godot` (direct) ou `-- --rejeu <run_id> --vitesse 2` (`--vue suivi\|interactions`, `--plan-proche`) ; test : `pytest -m godot` |
+| Scène Godot | `<GODOT_BIN> --path godot` (direct) ou `-- --rejeu <run_id> --vitesse 2` (`--vue suivi\|interactions`, `--plan-proche`, `--pilotage`) ; test : `pytest -m godot` |
 | Lancer depuis la scène | pont + scène : interface de paramétrage (« Nouvelle simulation », `-- --parametrage`) ; agents, taille et plan de la ville |
 | Évaluation du RAG | `.venv\Scripts\python -m rag.evaluation --modeles bge-m3` ; `--annoter <run_id>` ; `--noter <csv>` |
 | Ce que le modèle a vu | `.venv\Scripts\python -m rag.analyse <run_id> ...` (souvenirs et passages restés dans le prompt) |
@@ -362,7 +362,9 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
 - Toujours de la représentation : aucune de ces fonctions ne change la simulation ni `monde.plan`.
   Ce que la scène calcule elle-même est dit dans la légende (trajets par les rues).
 - Horloge d'affichage (`lecteur.gd`, 8 déc.) : entre le pont et la scène, les événements sont gardés et
-  montrés à leur `sim_time_occurred` (nuit accélérée), jamais au-delà de la dernière fin de jour reçue.
+  montrés à leur `sim_time_occurred`, jamais au-delà de la dernière fin de jour reçue. Affichage adaptatif (17 déc.) :
+  chaque événement visible ouvre une fenêtre à vitesse normale (15 min avant, 30 après), le reste défile 40 fois
+  plus vite, nuit comprise (» après l'heure) ; une journée garde sa durée totale.
   En direct, environ un jour de retard sur le calcul ; durée d'une journée affichée réglée sur le rythme
   du run, rattrapage au-delà d'un jour de retard. Le bandeau donne l'heure simulée montrée.
 - Déplacements (`rues.gd`) : graphe des routes du plan et de la promenade, plus court chemin (A*) ;

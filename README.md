@@ -79,6 +79,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 bis | Visualisation : ville vivante et modes d'observation ([`docs/visuel/`](docs/visuel/)) | ✅ terminée |
 | 16 ter | Troisième mode de temps : agents autonomes, chacun à ses heures | ✅ terminée |
 | 16 ter | Agenda des lieux et réveils choisis par l'agent | ✅ terminée |
+| 16 ter | Affichage adaptatif : heures sans événement accélérées dans la scène | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
 | 18 | Préparation de la soutenance | à venir |
