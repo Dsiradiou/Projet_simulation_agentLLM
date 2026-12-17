@@ -198,12 +198,19 @@ routines:
 # (il reste avec la probabilité `routines.stabilite`) et rentre dans l'heure qui précède la fin
 # de sa plage (`retour_max_min`). `poste` : reste au lieu de sa première sortie jusqu'au retour.
 # `agenda: false` garde l'ancien déplacement unique de 08:00.
+# Réveils choisis (11 déc., `choix_agent`) : au jour 1, un réveil tiré dans la plage du rôle ; ensuite
+# l'agent fixe à chaque réflexion ses réveils du reste du jour (au moins 15 min après) et ceux du
+# lendemain, gardés jusqu'à sa réflexion suivante (au plus `reveils_max` par jour). Agents à règles,
+# baseline C0 et replis : rythme du rôle, ±1 réveil selon l'intérêt ou la lassitude. Les
+# déplacements de l'agenda gardent les heures du rythme du rôle.
 rythmes:
   tirage: regulier          # regulier | poisson
   ecart_min: 30
   dispersion: 0.5
   agenda: true
   retour_max_min: 60
+  choix_agent: false
+  reveils_max: 4
   roles:
     pharmacien:           {debut: "08:30", fin: "19:30", consultations: 3, poste: true}
     createur_contenu:     {debut: "08:00", fin: "23:00", consultations: 6}

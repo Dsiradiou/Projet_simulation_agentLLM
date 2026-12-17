@@ -49,6 +49,10 @@ class Perception:
     lassitude: float = 0.0  # L après la mise à jour du jour (0 sans lassitude)
     niveau_lassitude: int = 0  # 0 à 3 : phrase de lassitude du prompt
     reveil: int = 0  # mode autonome : rang du réveil dans la journée (0 pour le premier)
+    # Réveils choisis (11 déc.) : ses réveils encore prévus aujourd'hui et son programme du
+    # lendemain, en minutes du jour ; None quand l'agent ne choisit pas ses réveils.
+    reveils_prevus: tuple[int, ...] | None = None
+    programme: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +102,10 @@ class Decision:
     sources: tuple[str, ...] = ()  # passages du corpus et souvenirs montrés au modèle (RAG)
     retraits: Retraits | None = None  # agents LLM : ce que la réduction du prompt a retiré
     souvenirs: tuple[SouvenirRetenu, ...] = ()  # ce que l'agent a retenu (étape 16)
+    # Réveils choisis (mode autonome, 11 déc.), en minutes du jour : le reste de la journée, puis
+    # le lendemain et les jours suivants. None : l'orchestrateur les fixe par règle.
+    reveils_aujourdhui: tuple[int, ...] | None = None
+    reveils_demain: tuple[int, ...] | None = None
 
 
 # Actions qui font d'un agent un porteur. Au premier contact, seuls les innovateurs peuvent les
@@ -137,6 +145,9 @@ class Agent(ABC):
         # Mode autonome (étape 16 ter) : délai minimum entre deux réflexions et plafond par jour,
         # posés par l'orchestrateur ; None ailleurs, où l'agent passe une fois par jour.
         self.autonome: AutonomeConfig | None = None
+        # Réveils choisis par l'agent (11 déc.) : nombre maximal par jour, posé par
+        # l'orchestrateur ; None quand les réveils suivent le rythme du rôle.
+        self.reveils_max: int | None = None
         self._derniere_reflexion: int | None = None  # minute du dernier déclenchement
         self._reflexions_du_jour: tuple[int, int] = (0, 0)  # (jour, réflexions ce jour-là)
         self._part_vue = 0.0  # part de porteurs autour de lui lors de sa dernière décision

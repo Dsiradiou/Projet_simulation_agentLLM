@@ -126,7 +126,7 @@ Depuis la racine, avec l'environnement `.venv` (Python 3.12) :
 | Run LLM (tranche) | `.venv\Scripts\python -m sim.run --config configs/tranche.yaml` |
 | Run factice (sans LLM) | `.venv\Scripts\python -m sim.run --factice --jours 5` |
 | Run asynchrone (C4) | `.venv\Scripts\python -m sim.run --config configs/dev-asynchrone.yaml` (C0 : `baseline-dev-asynchrone.yaml`) |
-| Run autonome (16 ter) | `.venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml` (C0 : `baseline-dev-autonome.yaml`) |
+| Run autonome (16 ter) | `.venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml` (C0 : `baseline-dev-autonome.yaml` ; réveils choisis : `-choix`) |
 | Baseline C0 (sans LLM) | `.venv\Scripts\python -m sim.run --config configs/baseline.yaml [--graine 7]` |
 | Comparer des runs | `.venv\Scripts\python -m replay.comparaison <run_id> <run_id> ...` |
 | Console en direct | `.venv\Scripts\python -m bus.console` (avant le run, second terminal) |
@@ -412,6 +412,15 @@ Les défauts constatés et pas encore réglés sont listés, avec l'étape prév
   les phases ; lieu à une heure : `_JourneeAuto.etat_a`. Un propos sur place va aux présents à son heure ;
   l'usage du flacon suit le lieu où l'agent a passé le plus de temps. Version du monde `2026-12-08`.
   `agenda: false` redonne le déplacement unique de 08:00 (`baseline-dev-autonome-sans-agenda.yaml`).
+- Réveils choisis par l'agent (décidé le 11 déc., `rythmes.choix_agent`, faux par défaut) : au jour 1,
+  un réveil tiré dans la plage du rôle (`Rythmes.reveil_libre`) ; à chaque réflexion, l'agent donne
+  `reveils_aujourdhui` (0 à `reveils_max`, gardés seulement à partir de la fin de sa réflexion + 15 min)
+  et `reveils_demain` (1 à `reveils_max`), gardés les jours suivants tant qu'il ne réfléchit pas.
+  Agents à règles, C0 et replis : `programme_par_regle` (rythme du rôle ±1 selon `variation_d_interet`,
+  plafonné à `reveils_max`). Seule une perturbation dans son lieu le réveille plus tôt ; un flacon vide
+  attend. L'agenda des lieux garde les heures du rythme du rôle (E1). File de réveils modifiable en
+  cours de journée (`_phase_autonome`, génération par agent). `agent.decision` 1.6 publie les deux
+  listes en minutes du jour. Variantes `dev-autonome-choix.yaml`, `baseline-dev-autonome-choix.yaml`.
 
 ## Décisions encore ouvertes
 

@@ -30,7 +30,13 @@ from agents.roles import Role
 from bus.events import LlmCall, Moteur, NatureIncident, Retraits
 from llm.client import Reponse
 from llm.routeur import DelaiDepasse, Routeur, graine_appel
-from llm.sortie import SortieAgent, SortieInvalide, lire_sortie, schema_sortie
+from llm.sortie import (
+    SortieAgent,
+    SortieInvalide,
+    lire_sortie,
+    minute_du_jour,
+    schema_sortie,
+)
 from sim.config import MondeConfig
 from sim.domaine import Canal
 
@@ -90,7 +96,7 @@ class AgentLLM(Agent):
         restants = self.messages_restants(perception.jour)
         peut_parler = restants is None or restants > 0
         adoption = self.peut_adopter()  # X2 : premier contact d'un non-innovateur
-        schema = schema_sortie(self.contacts, peut_parler, adoption)
+        schema = schema_sortie(self.contacts, peut_parler, adoption, self.reveils_max)
         incidents: list[IncidentAgent] = []
         contexte = None
         bilans: tuple[SouvenirRetenu, ...] = ()
@@ -143,7 +149,9 @@ class AgentLLM(Agent):
             duree_s += reponse.duree_s
             reponses.append(reponse)
             try:
-                sortie = lire_sortie(reponse.texte, self.contacts, peut_parler, adoption)
+                sortie = lire_sortie(
+                    reponse.texte, self.contacts, peut_parler, adoption, self.reveils_max
+                )
             except SortieInvalide as exc:
                 incidents.append(
                     IncidentAgent(
@@ -208,7 +216,7 @@ class AgentLLM(Agent):
         while True:
             prompt, montres = prompt_jour(
                 perception, self.derniere_decision, self.contacts, self.monde, self.motif,
-                restants, contexte, messages_max, self.peut_adopter(),
+                restants, contexte, messages_max, self.peut_adopter(), self.reveils_max,
             )  # fmt: skip
             if len(prompt) <= budget:
                 break
@@ -291,6 +299,8 @@ class AgentLLM(Agent):
             caused_by=caused_by,
             incidents=tuple(incidents),
             sources=sources,
+            reveils_aujourdhui=_minutes(sortie.reveils_aujourdhui),
+            reveils_demain=_minutes(sortie.reveils_demain),
         )
 
     def _depuis_regle(
@@ -307,6 +317,11 @@ class AgentLLM(Agent):
             appel_llm=cout,
             incidents=tuple(incidents),
         )
+
+
+def _minutes(heures: tuple[str, ...] | None) -> tuple[int, ...] | None:
+    """Heures « HH:MM » choisies par le modèle -> minutes du jour, triées, sans doublon."""
+    return None if heures is None else tuple(sorted({minute_du_jour(h) for h in heures}))
 
 
 def _sans_le_moins_utile(contexte, champ: str):

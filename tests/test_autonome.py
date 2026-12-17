@@ -24,6 +24,7 @@ from tests.test_orchestrateur import RUN, AgentScripte, Recorder, config, decisi
 RACINE = Path(__file__).parent.parent
 BASELINE = RACINE / "configs" / "baseline-dev-autonome.yaml"
 POISSON = RACINE / "configs" / "baseline-dev-autonome-poisson.yaml"  # tirage du 8 déc.
+CHOIX = RACINE / "configs" / "baseline-dev-autonome-choix.yaml"  # réveils choisis, 11 déc.
 
 
 def config_auto(minutes_par_seconde: float = 0.001, **plages: tuple[str, str, int]) -> Config:
@@ -232,7 +233,7 @@ def _empreinte_c0(seed: int, base: Path = BASELINE) -> str:
     return hashlib.sha256(repr(trace).encode()).hexdigest()
 
 
-@pytest.mark.parametrize("base", [BASELINE, POISSON], ids=["regulier", "poisson"])
+@pytest.mark.parametrize("base", [BASELINE, POISSON, CHOIX], ids=["regulier", "poisson", "choix"])
 def test_baseline_autonome_respecte_les_regles_du_mode(base: Path) -> None:
     orch, rec = _run_c0(42, base=base)
     bilan = orch.bilan
@@ -266,7 +267,7 @@ def test_l_analyse_des_horloges_compte_les_reveils() -> None:
     assert "Mode autonome" in rapport([h], "test")
 
 
-@pytest.mark.parametrize("base", [BASELINE, POISSON], ids=["regulier", "poisson"])
+@pytest.mark.parametrize("base", [BASELINE, POISSON, CHOIX], ids=["regulier", "poisson", "choix"])
 def test_baseline_autonome_identique_dans_deux_processus(base: Path) -> None:
     import os
     import subprocess

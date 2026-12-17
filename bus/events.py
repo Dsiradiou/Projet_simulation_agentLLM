@@ -117,6 +117,8 @@ VERSIONS_1_1 = Literal["1.0", "1.1"]
 VERSIONS_1_2 = Literal["1.0", "1.1", "1.2"]
 VERSIONS_1_3 = Literal["1.0", "1.1", "1.2", "1.3"]
 VERSIONS_1_5 = Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5"]
+VERSIONS_1_6 = Literal["1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.6"]
+MinuteDuJour = Annotated[int, Field(ge=0, lt=24 * 60)]
 
 
 class ClockStepPayload(_Strict):
@@ -350,6 +352,16 @@ class AgentDecisionPayload(_Strict):
         description="Éléments retirés du prompt pour tenir dans le contexte (version 1.5, agents "
         "LLM ; tous à 0 quand le prompt tenait).",
     )
+    reveils_aujourdhui: tuple[MinuteDuJour, ...] | None = Field(
+        default=None,
+        description="Réveils choisis (version 1.6, mode autonome) : réveils retenus pour le reste "
+        "du jour, en minutes du jour, au moins le délai minimum d'un message après la décision.",
+    )
+    reveils_demain: tuple[MinuteDuJour, ...] | None = Field(
+        default=None,
+        description="Réveils choisis (version 1.6) : programme du lendemain, en minutes du jour, "
+        "gardé les jours suivants jusqu'à la décision suivante.",
+    )
 
 
 class AgentDecision(Envelope):
@@ -357,8 +369,8 @@ class AgentDecision(Envelope):
     DESCRIPTION = "Décision d'un agent : action, sens attribué au produit, justification (D2)."
     type: Literal["agent.decision"] = "agent.decision"
     # 1.1 : motif ; 1.2 : sources ; 1.3 : flacon vide ; 1.4 : relance, redécouverte, A et L ;
-    # 1.5 : retraits du prompt
-    schema_version: VERSIONS_1_5 = "1.5"
+    # 1.5 : retraits du prompt ; 1.6 : réveils choisis
+    schema_version: VERSIONS_1_6 = "1.6"
     payload: AgentDecisionPayload
 
     @model_validator(mode="after")

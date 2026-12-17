@@ -19,13 +19,28 @@ autonome ne change rien aux tirages des modes synchrone et asynchrone, deux runs
 réveillent aux mêmes heures, en C0 comme en C1 (E1). Le budget d'appels LLM ne dépend pas du
 tirage : un réveil ne coûte un appel que si l'agent a un motif de décider, dans les plafonds de
 `simulation.autonome`.
+
+Réveils choisis (`rythmes.choix_agent`, décidé le 11 déc.) : au jour 1, chaque agent n'a qu'un
+réveil, tiré uniformément dans la plage de son rôle. À chaque réflexion, il fixe ses réveils du
+reste du jour et son programme du lendemain, gardé les jours suivants jusqu'à sa réflexion
+suivante. Un agent LLM les choisit dans sa réponse ; un agent à règles, la baseline C0 et un repli
+les fixent par règle (`programme_par_regle`) : le rythme du rôle, un réveil de plus si le produit
+l'intéresse, un de moins s'il s'en lasse ou s'en détourne. Un agent qui n'a encore rien fixé garde
+un réveil tiré au hasard chaque jour.
 """
 
 import random
 
 from agents.roles import Role
 from sim.config import RythmeRole, RythmesConfig, Tirage
-from sim.domaine import MINUTES_PAR_JOUR, debut_du_jour
+from sim.domaine import MINUTES_PAR_JOUR, Action, debut_du_jour
+
+# Réveils choisis : actions qui disent l'intérêt pour le produit, ou qu'il s'en détourne.
+ACTIONS_D_INTERET = frozenset(
+    {Action.ACHETER, Action.APPLIQUER, Action.RECOMMANDER, Action.EN_PARLER}
+)
+ACTIONS_DE_RETRAIT = frozenset({Action.IGNORER, Action.ABANDONNER})
+LASSITUDE_QUI_ESPACE = 2  # niveau de lassitude (1 à 3) à partir duquel il fait moins le point
 
 
 def generateur_reveils(seed: int, jour: int, agent_id: str) -> random.Random:
@@ -83,6 +98,14 @@ def heures_poisson(rythme: RythmeRole, facteur: float, rng: random.Random) -> tu
     return _croissantes(heures)
 
 
+def variation_d_interet(action: Action, porteur: bool, niveau_lassitude: int) -> int:
+    """Règle des réveils choisis : +1 réveil si le produit l'intéresse (il l'utilise, l'achète, en
+    parle), −1 s'il s'en détourne ou s'en lasse ; les deux se compensent."""
+    interet = porteur or action in ACTIONS_D_INTERET
+    retrait = action in ACTIONS_DE_RETRAIT or niveau_lassitude >= LASSITUDE_QUI_ESPACE
+    return int(interet) - int(retrait)
+
+
 class Rythmes:
     """Réveils de chaque agent, jour par jour."""
 
@@ -112,3 +135,23 @@ class Rythmes:
             heures = heures_de_reveil(rythme, self.config.ecart_min, rng)
         minute0 = debut_du_jour(jour)
         return tuple(minute0 + h for h in heures)
+
+    def reveil_libre(self, agent_id: str, role: Role, jour: int) -> int:
+        """Réveils choisis : le réveil d'un agent qui n'a pas encore fixé son programme (jour 1),
+        tiré uniformément dans la plage de son rôle, avec un générateur à part."""
+        rythme = self.config.roles[role]
+        rng = random.Random(f"{self.seed}:reveil_libre:{jour}:{agent_id}")
+        return debut_du_jour(jour) + rng.randint(rythme.debut, rythme.fin)
+
+    def programme_par_regle(
+        self, agent_id: str, role: Role, minute: int, variation: int
+    ) -> tuple[int, ...]:
+        """Réveils choisis, par règle : le tirage regulier du rôle avec `variation` réveils de plus
+        ou de moins (entre 1 et `reveils_max`), en minutes du jour. Tiré avec un générateur propre
+        à l'agent et au moment de sa décision."""
+        rythme = self.config.roles[role]
+        n = min(self.config.reveils_max, max(1, rythme.consultations + variation))
+        rng = random.Random(f"{self.seed}:programme:{agent_id}:{minute}")
+        return heures_de_reveil(
+            rythme.model_copy(update={"consultations": n}), self.config.ecart_min, rng
+        )

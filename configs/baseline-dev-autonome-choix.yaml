@@ -1,0 +1,8 @@
+# Baseline C0 autonome, réveils fixés par la règle des réveils choisis (11 déc.) : rythme du rôle,
+# un réveil de plus si le produit intéresse l'agent, un de moins s'il s'en détourne ou s'en lasse.
+# Aucun appel LLM, reproductible. À comparer à baseline-dev-autonome.yaml (mêmes graines) et à
+# dev-autonome-choix.yaml (C1).
+herite_de: baseline-dev-autonome.yaml
+
+rythmes:
+  choix_agent: true

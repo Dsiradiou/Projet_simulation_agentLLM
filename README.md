@@ -78,6 +78,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 | Ville à taille et plan urbain choisis | ✅ terminée |
 | 16 bis | Visualisation : ville vivante et modes d'observation ([`docs/visuel/`](docs/visuel/)) | ✅ terminée |
 | 16 ter | Troisième mode de temps : agents autonomes, chacun à ses heures | ✅ terminée |
+| 16 ter | Agenda des lieux et réveils choisis par l'agent | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
 | 18 | Préparation de la soutenance | à venir |
@@ -192,6 +193,12 @@ Le mode se choisit dans la configuration (`simulation.mode`).
   de chez lui à son premier réveil, peut changer de lieu à ses réveils suivants (pharmaciens et
   vendeurs gardent leur poste) et rentre le soir ; `configs/baseline-dev-autonome-sans-agenda.yaml`
   garde l'ancien déplacement de 08:00.
+  Depuis le 11 déc., l'agent peut choisir ses réveils (`rythmes.choix_agent`, faux par défaut) : à
+  chaque réflexion, il fixe ceux du reste du jour et ceux du lendemain ; agents à règles et baseline
+  suivent le rythme de leur rôle, un de plus ou de moins selon leur intérêt
+  (`configs/dev-autonome-choix.yaml`, `configs/baseline-dev-autonome-choix.yaml`). Mesuré
+  (`docs/mesures/reveils-choisis_2026-12-17.md`) : deux fois moins de réveils mais 28 % d'appels en
+  plus ; les modèles prennent presque toujours un seul réveil, le 4b souvent en pleine nuit.
 
 ```powershell
 .venv\Scripts\python -m sim.run --config configs/dev-autonome.yaml           # C1, ~25 min

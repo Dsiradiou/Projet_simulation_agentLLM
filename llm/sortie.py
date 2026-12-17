@@ -11,6 +11,7 @@ justifier après coup un choix déjà fait.
 """
 
 import json
+import re
 from collections.abc import Sequence
 
 from pydantic import (
@@ -43,6 +44,9 @@ MOT_DU_SENS = {sens: mot for mot, sens in SENS_POUR_LE_MODELE.items()}
 # c'est le prompt qui demande des réponses courtes, ces plafonds ne servent qu'en dernier recours.
 LONGUEUR_JUSTIFICATION = 300
 LONGUEUR_MESSAGE = 280
+
+# Réveils choisis par l'agent (mode autonome, décidé le 11 déc.) : des heures « HH:MM ».
+MOTIF_HEURE = "^([01][0-9]|2[0-3]):[0-5][0-9]$"
 
 
 class SortieInvalide(ValueError):
@@ -80,17 +84,46 @@ class SortieAgent(_Strict):
 
     action: Action
     message: MessageSortie | None = None
+    # Mode autonome, réveils choisis (11 déc.) : le reste du jour, puis le lendemain et les jours
+    # suivants tant que l'agent ne change pas d'avis. Absents ailleurs.
+    reveils_aujourdhui: tuple[str, ...] | None = None
+    reveils_demain: tuple[str, ...] | None = None
+
+    @field_validator("reveils_aujourdhui", "reveils_demain")
+    @classmethod
+    def _heures(cls, valeur: tuple[str, ...] | None) -> tuple[str, ...] | None:
+        for heure in valeur or ():
+            if not re.fullmatch(MOTIF_HEURE, heure):
+                raise ValueError(f"heure attendue au format HH:MM, pas « {heure} »")
+        return valeur
+
+
+def minute_du_jour(heure: str) -> int:
+    """« 08:30 » -> 510."""
+    h, m = heure.split(":")
+    return int(h) * 60 + int(m)
+
+
+def heure_lisible(minute: int) -> str:
+    """510 -> « 08:30 » (minute du jour, ou minute depuis le jour 1 : le jour est ignoré)."""
+    minute %= 24 * 60
+    return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
 def schema_sortie(
-    contacts: Sequence[str], message_possible: bool = True, adoption_possible: bool = True
+    contacts: Sequence[str],
+    message_possible: bool = True,
+    adoption_possible: bool = True,
+    reveils_max: int | None = None,
 ) -> dict:
     """Schéma JSON propre à un agent : un message direct ne peut viser qu'un de ses contacts.
 
     `message` vaut null (rien dit), une diffusion (zone ou réseaux) ou un message direct. Les
     deux formes de message sont distinctes pour que le destinataire soit imposé en direct. Quand
     l'agent a épuisé son budget de messages de la semaine, seul null est possible. Au premier
-    contact d'un non-innovateur (X2), « acheter » et « appliquer » ne sont pas proposés.
+    contact d'un non-innovateur (X2), « acheter » et « appliquer » ne sont pas proposés. Avec
+    `reveils_max` (mode autonome, réveils choisis), l'agent donne aussi ses réveils : de 0 à
+    `reveils_max` heures pour le reste du jour, de 1 à `reveils_max` pour le lendemain.
     """
     actions = [a.value for a in Action if adoption_possible or a not in ADOPTION]
     diffusion = {
@@ -116,7 +149,7 @@ def schema_sortie(
                 "required": ["canal", "destinataire", "contenu"],
             }
         )
-    return {
+    schema: dict = {
         "type": "object",
         "properties": {
             "justification": {"type": "string", "maxLength": LONGUEUR_JUSTIFICATION},
@@ -126,6 +159,16 @@ def schema_sortie(
         },
         "required": ["justification", "sens", "action", "message"],
     }
+    if reveils_max is not None:
+        heure = {"type": "string", "pattern": MOTIF_HEURE}
+        schema["properties"]["reveils_aujourdhui"] = {
+            "type": "array", "items": heure, "minItems": 0, "maxItems": reveils_max,
+        }  # fmt: skip
+        schema["properties"]["reveils_demain"] = {
+            "type": "array", "items": heure, "minItems": 1, "maxItems": reveils_max,
+        }  # fmt: skip
+        schema["required"] += ["reveils_aujourdhui", "reveils_demain"]
+    return schema
 
 
 def lire_sortie(
@@ -133,6 +176,7 @@ def lire_sortie(
     contacts: Sequence[str],
     message_possible: bool = True,
     adoption_possible: bool = True,
+    reveils_max: int | None = None,
 ) -> SortieAgent:
     """Valide la réponse brute du modèle. Lève `SortieInvalide` avec la raison, réutilisée
     dans le prompt de relance et dans l'incident publié."""
@@ -151,4 +195,14 @@ def lire_sortie(
         raise SortieInvalide("premier contact : ni acheter ni appliquer aujourd'hui")
     if sortie.message and sortie.message.destinataire not in (None, *contacts):
         raise SortieInvalide(f"destinataire inconnu : {sortie.message.destinataire}")
+    if reveils_max is None:
+        if sortie.reveils_aujourdhui is not None or sortie.reveils_demain is not None:
+            raise SortieInvalide("réveils non demandés")
+    else:
+        if sortie.reveils_aujourdhui is None or sortie.reveils_demain is None:
+            raise SortieInvalide("reveils_aujourdhui et reveils_demain sont requis")
+        if not 1 <= len(sortie.reveils_demain) <= reveils_max:
+            raise SortieInvalide(f"reveils_demain : de 1 à {reveils_max} heures")
+        if len(sortie.reveils_aujourdhui) > reveils_max:
+            raise SortieInvalide(f"reveils_aujourdhui : au plus {reveils_max} heures")
     return sortie

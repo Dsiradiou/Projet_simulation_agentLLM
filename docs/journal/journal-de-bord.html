@@ -3203,5 +3203,106 @@ L'écart reste dans la dispersion entre graines : l'agenda change ce qu'on voit,
 accélère les heures sans événement.</p>
 </section>
 
+<section class="step">
+<h2>Étape 16 ter, suite — Réveils choisis par l'agent</h2>
+<p class="meta">Spécifié le 8 décembre, tranché et codé le 11 décembre 2026, mesuré le 17 décembre · Exigences
+concernées : C4 (chacun agit à son rythme), C6 (aucune information du futur), E1 (mêmes règles en C0 et en C1),
+E3 (rejeu sans LLM), E4 (coût), A5 (selon le rôle, jamais selon une catégorie sociale).</p>
+
+<h3>Objectif</h3>
+<p>En mode autonome, les heures de réveil venaient du rythme du rôle. Ici, c'est l'agent qui décide quand il
+refera le point : plus le sujet l'intéresse, plus il se réveille souvent. Le temps est continu, de minuit à
+minuit, sans catégories d'heures imposées. La variante est un réglage, <code>rythmes.choix_agent</code>, faux
+par défaut : les autres modes et les runs existants ne changent pas.</p>
+
+<h3>Décisions du binôme (11 déc.)</h3>
+<ul>
+  <li><strong>Deux listes dans la même réponse</strong> : <code>reveils_aujourdhui</code> (0 à
+    <code>reveils_max</code> heures pour le reste du jour) et <code>reveils_demain</code> (1 à
+    <code>reveils_max</code>). La dernière réflexion du jour l'emporte ; aucun appel de planification en plus.</li>
+  <li><strong>Sans réflexion</strong>, l'agent garde son dernier programme du lendemain, jour après jour, sans
+    appel. Au jour 1, un seul réveil tiré dans la plage de son rôle (<code>Rythmes.reveil_libre</code>).</li>
+  <li><strong>C6</strong> : un réveil du jour n'est gardé qu'à partir de la fin de la réflexion + 15 min, le
+    délai de lecture d'un message.</li>
+  <li><strong>Urgences</strong> : seule une perturbation dans son lieu réveille l'agent plus tôt ; un flacon vide
+    attend le réveil suivant.</li>
+  <li><strong>E1</strong> : agents à règles, baseline C0 et replis suivent <code>programme_par_regle</code>, le
+    rythme du rôle ±1 selon <code>variation_d_interet</code> (un de plus si le produit l'intéresse, un de moins
+    s'il s'en détourne ou s'en lasse), plafonné à <code>reveils_max</code> (4) pour tous. L'agenda des lieux garde
+    les heures du rythme du rôle : les déplacements sont les mêmes avec ou sans réveils choisis.</li>
+  <li>Plafonds inchangés : 3 h entre deux réflexions, 3 réflexions par jour au plus.</li>
+</ul>
+
+<h3>Ce qui a été fait</h3>
+<table>
+  <tr><th>Fichier</th><th>Rôle</th></tr>
+  <tr><td><code>llm/sortie.py</code></td><td>Schéma JSON avec les deux listes d'heures HH:MM, seulement quand l'agent choisit ses réveils ; heures invalides refusées (relance, puis repli).</td></tr>
+  <tr><td><code>agents/prompts.py</code>, <code>agents/agent_llm.py</code>, <code>agents/base.py</code></td><td>Heure du réveil, réveils prévus et programme habituel dans le prompt, consigne ; la décision porte les réveils choisis.</td></tr>
+  <tr><td><code>sim/rythmes.py</code></td><td><code>reveil_libre</code>, <code>variation_d_interet</code>, <code>programme_par_regle</code>.</td></tr>
+  <tr><td><code>sim/orchestrateur.py</code></td><td>File de réveils modifiable en cours de journée (<code>_phase_autonome</code>, génération par agent), report du programme d'un jour à l'autre, réveil sur perturbation.</td></tr>
+  <tr><td><code>bus/events.py</code>, <code>docs/evenements/</code></td><td><code>agent.decision</code> 1.6 : <code>reveils_aujourdhui</code> et <code>reveils_demain</code>, en minutes du jour.</td></tr>
+  <tr><td><code>sim/config.py</code>, <code>configs/default.yaml</code></td><td><code>rythmes.choix_agent</code>, <code>reveils_max</code>.</td></tr>
+  <tr><td><code>configs/dev-autonome-choix.yaml</code>, <code>configs/baseline-dev-autonome-choix.yaml</code></td><td>Les variantes C1 et C0, à comparer à <code>dev-autonome.yaml</code> et à sa baseline.</td></tr>
+  <tr><td><code>tests/test_reveils_choisis.py</code></td><td>12 tests : schéma et prompt inchangés sans le réglage, heures invalides refusées, programme remplacé puis gardé, règle C0, déplacements indépendants des réveils choisis ; la reproductibilité de la baseline et le rejeu couvrent aussi la variante.</td></tr>
+</table>
+
+<h3>Résultat 1 — C0, 5 graines, 60 agents, 60 jours</h3>
+<p>Détail : <code>docs/mesures/comparaison_2026-12-11_1132.md</code>. La diffusion part plus tôt : 28,0 ± 22,5
+porteurs au jour 30 contre 12,2 ± 15,4. Pic de même hauteur (48,8 contre 49,8). La dispersion entre graines
+reste forte : l'écart de démarrage est à confirmer.</p>
+
+<h3>Résultat 2 — C1, graine 42</h3>
+<p>Détail : <code>docs/mesures/reveils-choisis_2026-12-17.md</code>. Run
+<code>20261211-113622-dev-autonome-choix-s42</code>, comparé au run autonome du 7 déc. (monde antérieur à
+l'agenda des lieux : l'écart ne vient pas des seuls réveils choisis).</p>
+<table>
+  <tr><th></th><th>Réveils du rôle</th><th>Réveils choisis</th></tr>
+  <tr><td>Réveils</td><td>9 240</td><td>4 645</td></tr>
+  <tr><td>Appels LLM</td><td>705</td><td>902 (+28 %)</td></tr>
+  <tr><td>Prompts réduits</td><td>19 %</td><td>81 %</td></tr>
+  <tr><td>Durée</td><td>1 403 s</td><td>2 309 s</td></tr>
+  <tr><td>Décollage (5 porteurs)</td><td>J23</td><td>J10</td></tr>
+  <tr><td>Pic</td><td>J59, 41</td><td>J51, 47</td></tr>
+  <tr><td>Informations manquées</td><td>179</td><td>305</td></tr>
+</table>
+<p>Aucun incident, aucun repli, aucune violation temporelle.</p>
+
+<h3>Ce que les modèles choisissent</h3>
+<ul>
+  <li>Presque toujours le minimum : un réveil le lendemain, aucun le jour même (1,01 et 0,02 au 1.7b, 1,01 et
+    0,04 au 4b). Seul le 8b garde des réveils le jour même (0,72 en moyenne). Les agents se réveillent deux fois
+    moins, mais presque chaque réveil a un motif : plus d'appels.</li>
+  <li>Le 1.7b ne choisit que des heures rondes du matin (08:00, 10:00, 07:00).</li>
+  <li>Le 4b place près de la moitié de ses réveils en pleine nuit (02:15, 03:15…). Le prompt ne lui donne pas la
+    plage de son rôle.</li>
+  <li>La consigne allonge le prompt : 81 % des prompts sont réduits.</li>
+</ul>
+
+<h3>Vérifications</h3>
+<ul>
+  <li>450 tests unitaires, <code>ruff</code> propre.</li>
+  <li>Rejeu <code>--verifier</code> du run C1 : bilan identique, sans appel LLM.</li>
+  <li>Baseline C0 avec réveils choisis reproductible entre deux processus.</li>
+</ul>
+
+<h3>Constats</h3>
+<ul>
+  <li>Réveils nocturnes du 4b, choix minimal des petits modèles, prompts réduits et coût en hausse : ajoutés aux
+    constats ouverts (<code>docs/contexte-projet.md</code>, §9). Une seule graine en C1.</li>
+</ul>
+
+<h3>À retenir pour l'oral</h3>
+<ul>
+  <li>Laisser l'agent choisir quand il se réveille divise les réveils par deux mais augmente les appels de
+    28 % : l'autonomie a un coût.</li>
+  <li>La taille du modèle se voit dans ses choix d'heures : heures rondes au 1.7b, nuit au 4b, programme plus
+    varié au 8b.</li>
+</ul>
+
+<h3>Prochaine étape</h3>
+<p>Affichage adaptatif dans la scène (accélérer les heures sans événement, indispensable avec des réveils de
+00:00 à 23:59), puis la place du mode autonome dans les campagnes.</p>
+</section>
+
 </body>
 </html>

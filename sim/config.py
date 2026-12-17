@@ -324,6 +324,19 @@ class RythmesConfig(_Section):
         description="Agenda : retour au domicile tiré dans ce nombre de minutes avant la fin de "
         "la plage d'activité.",
     )
+    choix_agent: bool = Field(
+        default=False,
+        description=(
+            "Réveils choisis par l'agent (décidé le 11 déc.) : au jour 1, un réveil tiré dans la "
+            "plage du rôle ; ensuite, à chaque réflexion, l'agent fixe ses réveils du reste du "
+            "jour et ceux du lendemain (gardés les jours suivants jusqu'à sa réflexion "
+            "suivante). Les agents à règles et les replis les fixent par règle. Les déplacements "
+            "de l'agenda des lieux restent tirés sur le rythme du rôle (E1)."
+        ),
+    )
+    reveils_max: Annotated[int, Field(ge=1, le=8)] = Field(
+        default=4, description="Réveils choisis : au plus ce nombre par jour, pour tous les agents."
+    )
     roles: dict[Role, RythmeRole]
 
     @field_validator("roles")

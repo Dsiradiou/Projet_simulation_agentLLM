@@ -1,0 +1,8 @@
+# Mode autonome, réveils choisis par l'agent (décidé le 11 déc.) : au jour 1, un réveil tiré dans la
+# plage du rôle ; ensuite chaque agent LLM fixe, à chaque réflexion, ses réveils du reste du jour et
+# ceux du lendemain (gardés jusqu'à sa réflexion suivante). Agents à règles et replis : par règle.
+# Même monde, même graine et mêmes plafonds d'appels que dev-autonome.yaml : à comparer avec lui.
+herite_de: dev-autonome.yaml
+
+rythmes:
+  choix_agent: true

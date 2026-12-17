@@ -40,7 +40,7 @@ construction, `event_id` et `wall_time_emitted` sont remplis automatiquement.
 | [`monde.perturbation`](#mondeperturbation) | `sim.world.events` | 1.1 | Perturbation effective dans le monde, conséquence d'une injection (D3). |
 | [`monde.plan`](#mondeplan) | `sim.world.events` | 1.1 | Plan du monde, publié une fois au début du run : ses zones, et la géographie de la ville (taille, plan urbain, positions) quand elle est choisie au lancement. La scène Godot construit son décor à partir de lui. |
 | [`agent.message`](#agentmessage) | `sim.agent.messages` | 1.0 | Message en langage naturel émis par un agent (A2). |
-| [`agent.decision`](#agentdecision) | `sim.agent.decisions` | 1.5 | Décision d'un agent : action, sens attribué au produit, justification (D2). |
+| [`agent.decision`](#agentdecision) | `sim.agent.decisions` | 1.6 | Décision d'un agent : action, sens attribué au produit, justification (D2). |
 | [`agent.deplacement`](#agentdeplacement) | `sim.agent.decisions` | 1.1 | Déplacement d'un agent d'une zone à une autre (affiché dans Godot). |
 | [`agent.notoriete`](#agentnotoriete) | `sim.agent.decisions` | 1.0 | Un agent découvre, oublie ou redécouvre le produit : sa notoriété A passe son seuil. caused_by cite les expositions du jour qui l'ont fait remonter. |
 | [`agent.souvenir`](#agentsouvenir) | `sim.agent.decisions` | 1.0 | Ce qu'un agent LLM retient, en clair (A1, D2) : ChromaDB n'en est que l'index de recherche. caused_by cite la décision qui l'a produit. |
@@ -138,7 +138,7 @@ Payload :
 
 ### agent.decision
 
-Décision d'un agent : action, sens attribué au produit, justification (D2). Version 1.5.
+Décision d'un agent : action, sens attribué au produit, justification (D2). Version 1.6.
 
 Payload :
 
@@ -156,6 +156,8 @@ Payload :
 | `notoriete` | number ou null | non | ≥ 0, ≤ 1 | Notoriété A au moment de décider (version 1.4). |
 | `lassitude` | number ou null | non | ≥ 0, ≤ 1 | Lassitude L au moment de décider (version 1.4). |
 | `retraits` | Retraits ou null | non |  | Éléments retirés du prompt pour tenir dans le contexte (version 1.5, agents LLM ; tous à 0 quand le prompt tenait). |
+| `reveils_aujourdhui` | liste de integer ou null | non |  | Réveils choisis (version 1.6, mode autonome) : réveils retenus pour le reste du jour, en minutes du jour, au moins le délai minimum d'un message après la décision. |
+| `reveils_demain` | liste de integer ou null | non |  | Réveils choisis (version 1.6) : programme du lendemain, en minutes du jour, gardé les jours suivants jusqu'à la décision suivante. |
 
 ### agent.deplacement
 

@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from agents.base import Decision, Perception
 from agents.roles import Role
 from bus.events import AgentMessage, Disturbance, Motif
-from llm.sortie import MOT_DU_SENS
+from llm.sortie import MOT_DU_SENS, heure_lisible
 from sim.config import MondeConfig
 from sim.domaine import Zone, type_de_lieu
 
@@ -183,12 +183,16 @@ def prompt_jour(
     contexte: "Contexte | None" = None,
     messages_max: int = MESSAGES_MAX,
     adoption_possible: bool = True,
+    reveils_max: int | None = None,
 ) -> tuple[str, tuple[AgentMessage, ...]]:
     """Prompt du jour et messages effectivement montrés au modèle : seuls ceux-là sont cités
-    dans `caused_by` de la décision (F6)."""
+    dans `caused_by` de la décision (F6). Avec `reveils_max` (mode autonome, réveils choisis), le
+    prompt donne l'heure et demande à l'agent quand il reviendra voir ce qui se passe."""
     marque = monde.brand_name
     ou = ZONES_LISIBLES[type_de_lieu(perception.zone)]
     lignes = [f"Situation du jour {perception.jour} de l'été. Tu es {ou}."]
+    if reveils_max is not None:
+        lignes[0] += f" Il est {heure_lisible(perception.minute)}."
     if perception.meteo:
         m = perception.meteo
         lignes.append(f"Météo : {m.conditions}, {m.temperature_c:g} °C, indice UV {m.indice_uv}.")
@@ -263,5 +267,33 @@ def prompt_jour(
             )
         else:
             lignes.append("Tu as assez parlé cette semaine : message vaut null.")
+    if reveils_max is not None:
+        lignes += _lignes_reveils(perception, reveils_max)
     lignes.append(f"Que fais-tu aujourd'hui, et que représente {marque} pour toi ?")
     return "\n".join(lignes), montres
+
+
+def _lignes_reveils(perception: Perception, reveils_max: int) -> list[str]:
+    """Réveils choisis (11 déc.) : ce qui est prévu, et la consigne. À chaque réveil, l'agent
+    lit ses messages et voit qui est autour de lui ; il ne réfléchit que s'il a une raison."""
+    lignes = []
+    prevus = perception.reveils_prevus or ()
+    if prevus:
+        lignes.append(
+            "Tu avais prévu de refaire le point aujourd'hui à "
+            + ", ".join(heure_lisible(m) for m in prevus) + "."
+        )  # fmt: skip
+    if perception.programme:
+        lignes.append(
+            "Tes heures habituelles pour faire le point : "
+            + ", ".join(heure_lisible(m) for m in perception.programme) + "."
+        )  # fmt: skip
+    lignes.append(
+        "Choisis aussi quand tu referas le point (lire tes messages, voir qui l'utilise autour "
+        f"de toi) : reveils_aujourdhui, de 0 à {reveils_max} heures HH:MM après "
+        f"{heure_lisible(perception.minute)} (liste vide si rien d'autre aujourd'hui), et "
+        f"reveils_demain, de 1 à {reveils_max} heures HH:MM, gardées les jours suivants tant que "
+        "tu ne changes pas d'avis. Plus le sujet t'intéresse, plus tu fais souvent le point ; "
+        "choisis des heures qui te ressemblent."
+    )
+    return lignes

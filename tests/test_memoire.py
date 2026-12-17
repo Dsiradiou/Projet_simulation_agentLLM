@@ -429,7 +429,7 @@ def test_prompt_reductions_are_published_and_rebuilt_by_the_replay() -> None:
         assert bilan.prompts_reduits == 4, cfg.simulation.mode  # jours 1 et 3, deux agents
         assert bilan.retraits_prompt == {"collectif": 4, "souvenir": 8}
         publiees = [e for e in recorder.events if isinstance(e, ev.AgentDecision)]
-        assert all(e.schema_version == "1.5" and e.payload.retraits for e in publiees)
+        assert all(e.schema_version == "1.6" and e.payload.retraits for e in publiees)
         live = {k: getattr(bilan, k) for k in COMPARABLES}
         assert bilan_depuis(recorder.events, population=2) == live
 
