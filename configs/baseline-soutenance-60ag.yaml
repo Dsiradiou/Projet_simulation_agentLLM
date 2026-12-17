@@ -1,0 +1,13 @@
+# Baseline C0 du run de soutenance : même monde, même graine, agents à règles (E1). Run enregistré :
+# runs/20261217-165125-baseline-soutenance-60ag-s42 (versionné).
+herite_de: baseline-dev-autonome.yaml
+
+simulation:
+  duree_jours: 90
+
+ville:
+  taille: auto
+  plan: radioconcentrique
+
+run:
+  seed: 42

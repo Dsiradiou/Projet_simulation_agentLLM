@@ -1,0 +1,15 @@
+# Run de soutenance (étape 18, 17 déc.) : population réduite à 60 agents, à côté de la référence
+# à 120 agents (C8). Même population que dev.yaml (mêmes proportions de rôles et de paliers que
+# default.yaml), mode autonome, 90 jours, plan radioconcentrique. Run enregistré :
+# runs/20261217-160036-soutenance-60ag-s42 (versionné, rejouable sans LLM).
+herite_de: dev-autonome.yaml
+
+simulation:
+  duree_jours: 90
+
+ville:
+  taille: auto
+  plan: radioconcentrique
+
+run:
+  seed: 42

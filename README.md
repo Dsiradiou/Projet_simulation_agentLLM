@@ -130,7 +130,7 @@ Le développement avance étape par étape. Le détail de chaque étape est expl
 | 16 ter | Affichage adaptatif : heures sans événement accélérées dans la scène | ✅ terminée |
 | 16 | Campagnes d'expériences | à venir |
 | 17 | Charge et pannes | à venir |
-| 18 | Préparation de la soutenance : rendu, rapport technique, run de soutenance | en cours |
+| 18 | Préparation de la soutenance : rendu, rapport technique, run de soutenance versionné | ✅ rendu (tag `rendu-final`) |
 
 ## Installation
 

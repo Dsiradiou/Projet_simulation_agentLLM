@@ -85,7 +85,7 @@ exigences de l'énoncé.</p>
   <tr><td>16 ter</td><td>Agents autonomes</td><td>Troisième mode de temps, sans pas d'un jour : chaque agent reçoit et agit à son rythme ; les deux autres modes ne changent pas (C4, C5, C6)</td><td class="ok">terminée</td></tr>
   <tr><td>16</td><td>Expériences</td><td>Configurations C0 à C3, au moins 5 runs chacune, Bass, synchrone/asynchrone, coûts (E1, E2, E4, E5, C5)</td><td class="todo">à venir</td></tr>
   <tr><td>17</td><td>Charge et pannes</td><td>Agent muet, pic d'événements, latence jusqu'aux indicateurs (O4, C7)</td><td class="todo">à venir</td></tr>
-  <tr><td>18</td><td>Soutenance</td><td>Configuration de démo réduite, deux tailles de population (C8), README, run enregistré, rapport</td><td class="todo">à venir</td></tr>
+  <tr><td>18</td><td>Soutenance</td><td>Configuration de démo réduite, deux tailles de population (C8), README, run enregistré, rapport</td><td class="ok">rendu (tag <code>rendu-final</code>)</td></tr>
 </table>
 
 <p><strong>Pourquoi cet ordre.</strong> On construit d'abord la tuyauterie (événements, horloge,
@@ -3369,6 +3369,82 @@ se regardait à vitesse normale. Ce qui décide de la vitesse doit être ce qui 
 
 <h3>Prochaine étape</h3>
 <p>Trancher la place du mode autonome et des réveils choisis dans les campagnes, puis les campagnes.</p>
+</section>
+
+<section class="step">
+<h2>Étape 18 — Rendu : run de soutenance et version évaluée</h2>
+<p class="meta">17 décembre 2026 · Exigences concernées : C8 (deux tailles de population), E1 (C1 face à C0),
+E3 (rejeu sans LLM), E4 (coût), F6 (traçabilité). Aucune règle du monde ne change : version du monde
+<code>2026-12-08</code>.</p>
+
+<h3>Objectif</h3>
+<p>Figer une version évaluable du projet : un run de soutenance avec les agents LLM et sa baseline à règles,
+versionnés dans le dépôt et rejouables sans LLM, une documentation de rendu et l'analyse des résultats. La
+version évaluée est celle que marque le tag <code>rendu-final</code>.</p>
+
+<h3>Ce qui a été fait</h3>
+<table>
+  <tr><th>Élément</th><th>Rôle</th></tr>
+  <tr><td><code>configs/soutenance-60ag.yaml</code></td><td>Population réduite de soutenance (C8) : 60 agents dont 42 LLM, à côté de la référence à 120 agents (<code>default.yaml</code>). Mode autonome, 90 jours, ville radioconcentrique, graine 42.</td></tr>
+  <tr><td><code>configs/baseline-soutenance-60ag.yaml</code></td><td>Sa baseline C0 : même monde et même graine, agents à règles (E1).</td></tr>
+  <tr><td><code>runs/20261217-160036-soutenance-60ag-s42/</code></td><td>Run C1 versionné (23 Mo) : événements Parquet, manifeste, bilan, mémoires ChromaDB.</td></tr>
+  <tr><td><code>runs/20261217-165125-baseline-soutenance-60ag-s42/</code></td><td>Run C0 versionné (2,7 Mo). Le <code>.gitignore</code> n'accepte que ces deux runs.</td></tr>
+  <tr><td><code>README.md</code>, <code>docs/architecture/architecture.md</code>, <code>docs/choix-techniques.md</code>, <code>docs/rapport-technique.md</code></td><td>Section « Rendu » et démarrage rapide, architecture (composants, flux Kafka, stockages), choix techniques et rapport technique. Documents rangés en sous-dossiers de <code>docs/</code>.</td></tr>
+  <tr><td><code>docs/resultats/analyse-resultats-soutenance_2026-12-17.pdf</code></td><td>Analyse des deux runs, chaque mesure expliquée, avec deux figures (adoption C1 contre C0, sens par rôle).</td></tr>
+</table>
+
+<h3>Le run de soutenance en chiffres</h3>
+<table>
+  <tr><th>Mesure</th><th>C1 (LLM)</th><th>C0 (règles)</th></tr>
+  <tr><td>Durée réelle pour 90 jours</td><td>46 min (29 % en chargements de modèles)</td><td>17 s</td></tr>
+  <tr><td>Appels LLM / réveils</td><td>1 401 / 13 858 (10 %)</td><td>0 / 13 860</td></tr>
+  <tr><td>Tokens en entrée / en sortie</td><td>2,18 M / 151 k</td><td>–</td></tr>
+  <tr><td>10 porteurs atteints</td><td>jour 16</td><td>jour 32</td></tr>
+  <tr><td>Pic, puis fin</td><td>41 porteurs au jour 69, puis 26 au jour 90</td><td>49 au jour 47, puis 33 au jour 90</td></tr>
+  <tr><td>Découverte médiane / oublis</td><td>jour 15 / 2</td><td>jour 30 / 4</td></tr>
+  <tr><td>Information mutuelle rôle × sens, rôles LLM, fin</td><td>0,28 (p = 0,02)</td><td>0,18 (p = 0,13)</td></tr>
+  <tr><td>Souvenirs montrés / disponibles ; prompts réduits</td><td>98 % ; 21 % (54 % pour le 8b)</td><td>–</td></tr>
+</table>
+<p>Le résultat principal : avec les LLM, il n'y a pas de consensus global, mais le sens dépend du rôle de
+façon significative dès le jour 15, ce que la baseline ne produit pas. « Efficace » n'apparaît qu'en C1
+(10 agents à la fin). La mode recule par la lassitude, pas par l'oubli.</p>
+
+<h3>Vérifications</h3>
+<ul>
+  <li>Rejeu des deux runs (<code>replay.rejeu --verifier</code>) : bilan identique, sans Docker ni LLM.</li>
+  <li>C1 : 0 incident, 0 relance, 0 repli, 0 violation temporelle ; 14 897 événements publiés, 14 897
+    enregistrés ; 1 953 indicateurs publiés et enregistrés.</li>
+  <li>Les deux fichiers de <code>configs/</code> redonnent exactement la configuration enregistrée dans le
+    manifeste de chaque run.</li>
+</ul>
+
+<h3>Constats</h3>
+<ul>
+  <li><strong>Une graine par condition</strong> : les écarts entre C1 et C0 sont des tendances, pas des
+    preuves. Les campagnes (étape 16) et la charge et les pannes (étape 17) ne sont pas faites.</li>
+  <li><strong>Neuf jours sans décision</strong> au début du run (jours 2 à 9) : en démonstration, commenter le
+    démarrage ou rejouer à partir du jour 10.</li>
+  <li><strong>Le 8b voit le moins de mémoire</strong> : 54 % de ses prompts sont réduits, et 33 % de ses décisions
+    perdent un souvenir. Les pharmaciens reçoivent le plus de messages dans un contexte fixe de 2 048 tokens.</li>
+  <li><strong>318 informations manquées</strong>, dues à la phase séparée du 8b : comptées, laissées à la
+    décision encore ouverte sur le mode autonome dans les campagnes.</li>
+  <li><strong>62 dérives sur 1 401 décisions LLM</strong> (4,4 %), dont 2 mentions de santé, à relire.</li>
+  <li><code>rag.analyse</code> échoue sur les runs autonomes : il ne lit pas les identifiants de souvenirs datés à
+    la minute (<code>…:j13:r1</code>). Correction d'une ligne, non faite.</li>
+  <li>Lancé en tâche de fond pendant une longue session, le pont a été arrêté faute de mémoire vive : le
+    lancer dans son propre terminal pour la démonstration.</li>
+</ul>
+
+<h3>À retenir pour l'oral</h3>
+<ul>
+  <li>Même monde, même graine : seule la façon de décider change entre C1 et C0 (E1).</li>
+  <li>Le LLM n'est appelé que sur un déclencheur : un réveil sur dix (règle 10, E4).</li>
+  <li>Le LLM ajoute un sens structuré par rôle ; à la fin du run, les mêmes rôles à règles ne disent que « tendance » ou « dépassé ».</li>
+  <li>Tout se rejoue depuis le dépôt, sans LLM : la démonstration peut se faire en rejeu sans risque (E3).</li>
+</ul>
+
+<h3>Version évaluée</h3>
+<p>Le tag <code>rendu-final</code> est posé sur le commit qui ajoute les deux runs et cette entrée.</p>
 </section>
 
 </body>
