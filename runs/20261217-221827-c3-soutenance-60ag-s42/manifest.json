@@ -1,0 +1,408 @@
+{
+  "run_id": "20261217-221827-c3-soutenance-60ag-s42",
+  "seed": 42,
+  "config_name": "c3-soutenance-60ag",
+  "monde_simulation": "2026-12-08",
+  "started_at": "2026-12-17T22:18:27.246877+00:00",
+  "config": {
+    "run": {
+      "seed": 42
+    },
+    "simulation": {
+      "duree_jours": 90,
+      "mode": "autonome",
+      "asynchrone": {
+        "debut_min": 510,
+        "minutes_par_seconde": 15.0,
+        "fenetre_regles_min": 210
+      },
+      "autonome": {
+        "delai_min_message_min": 15,
+        "reflexion_min_min": 180,
+        "appels_max_jour": 3,
+        "minutes_par_seconde": 15.0
+      },
+      "delais_livraison_min": {
+        "zone": 0,
+        "direct": 120,
+        "reseaux": 360
+      },
+      "diffusion": true
+    },
+    "llm": {
+      "modeles": {
+        "grand": "qwen3:1.7b",
+        "moyen": "qwen3:1.7b",
+        "petit": "qwen3:1.7b"
+      },
+      "parallelisme": {
+        "grand": 2,
+        "moyen": 1,
+        "petit": 1
+      },
+      "delai_max_s": 60.0,
+      "tokens_sortie_max": 320,
+      "contexte_tokens": 2048,
+      "temperature": 0.8
+    },
+    "agents": {
+      "moteur": "llm",
+      "seuil_adoption": {
+        "moyenne": 0.35,
+        "ecart_type": 0.15
+      },
+      "messages_par_semaine": {
+        "pharmacien": 3,
+        "createur_contenu": 5,
+        "journaliste": 2,
+        "responsable_marque": 4,
+        "habitue_soin": 2,
+        "baigneur_occasionnel": 1,
+        "sceptique": 1
+      },
+      "innovateurs": 0.1
+    },
+    "meteo": {
+      "temperature_debut": 26.0,
+      "temperature_plateau": 30.0,
+      "montee_jours": 21,
+      "ecart_jour": 2.5,
+      "persistance": 0.6,
+      "seuil_canicule": 33.0,
+      "beau_vers_mauvais": 0.15,
+      "mauvais_vers_beau": 0.5,
+      "duree_vague_chaleur": 3
+    },
+    "commerce": {
+      "points_de_vente": [
+        "pharmacie",
+        "centre_commercial"
+      ],
+      "stock_initial_pour_100": 25,
+      "reassort_pour_100": 10,
+      "marge_commande": 1.2,
+      "jour_reassort": 5,
+      "duree_flacon_jours": 16,
+      "usage_par_zone": {
+        "plage": 2.0,
+        "piscine": 2.0,
+        "terrain_sport": 1.5
+      }
+    },
+    "regles": {
+      "bonus_fidelite": 0.25,
+      "bonus_promotion": 0.15,
+      "recul_abandon": 0.15,
+      "p_externe": 0.01,
+      "p_campagne": 0.08,
+      "q_message": 0.08,
+      "recul_mode": 0.2,
+      "p_abandon_recul": 0.3,
+      "p_abandon_polemique": 0.25
+    },
+    "declencheurs": {
+      "delai_reflexion_jours": 3,
+      "delai_reflexion_ecart": 1,
+      "exposition_ecart": 0.15,
+      "meteo_uv_fort": 9,
+      "relance_jours": 10
+    },
+    "reseau": {
+      "abonnements_par_agent": 6,
+      "contacts_directs": 4,
+      "audience": {
+        "createur_contenu": 10.0,
+        "journaliste": 6.0,
+        "responsable_marque": 6.0,
+        "pharmacien": 3.0
+      }
+    },
+    "routines": {
+      "stabilite": 0.4,
+      "roles": {
+        "pharmacien": {
+          "beau": {
+            "pharmacie": 9.0,
+            "plage": 1.0
+          },
+          "mauvais": {
+            "pharmacie": 9.0,
+            "domicile": 1.0
+          }
+        },
+        "createur_contenu": {
+          "beau": {
+            "plage": 4.0,
+            "reseaux_sociaux": 3.0,
+            "piscine": 2.0,
+            "centre_commercial": 1.0
+          },
+          "mauvais": {
+            "reseaux_sociaux": 6.0,
+            "centre_commercial": 2.0,
+            "domicile": 2.0
+          }
+        },
+        "journaliste": {
+          "beau": {
+            "reseaux_sociaux": 3.0,
+            "centre_commercial": 3.0,
+            "plage": 2.0,
+            "pharmacie": 2.0
+          },
+          "mauvais": {
+            "reseaux_sociaux": 5.0,
+            "domicile": 3.0,
+            "centre_commercial": 2.0
+          }
+        },
+        "responsable_marque": {
+          "beau": {
+            "centre_commercial": 4.0,
+            "reseaux_sociaux": 4.0,
+            "pharmacie": 2.0
+          },
+          "mauvais": {
+            "reseaux_sociaux": 6.0,
+            "centre_commercial": 4.0
+          }
+        },
+        "habitue_soin": {
+          "beau": {
+            "plage": 4.0,
+            "piscine": 3.0,
+            "pharmacie": 2.0,
+            "domicile": 1.0
+          },
+          "mauvais": {
+            "domicile": 4.0,
+            "pharmacie": 3.0,
+            "centre_commercial": 3.0
+          }
+        },
+        "baigneur_occasionnel": {
+          "beau": {
+            "plage": 6.0,
+            "piscine": 2.0,
+            "terrain_sport": 1.0,
+            "domicile": 1.0
+          },
+          "mauvais": {
+            "domicile": 5.0,
+            "centre_commercial": 3.0,
+            "reseaux_sociaux": 2.0
+          }
+        },
+        "sceptique": {
+          "beau": {
+            "terrain_sport": 3.0,
+            "plage": 3.0,
+            "domicile": 3.0,
+            "centre_commercial": 1.0
+          },
+          "mauvais": {
+            "domicile": 6.0,
+            "centre_commercial": 2.0,
+            "reseaux_sociaux": 2.0
+          }
+        },
+        "fidele_autre_marque": {
+          "beau": {
+            "plage": 4.0,
+            "piscine": 2.0,
+            "terrain_sport": 2.0,
+            "domicile": 2.0
+          },
+          "mauvais": {
+            "domicile": 6.0,
+            "centre_commercial": 4.0
+          }
+        },
+        "vendeur": {
+          "beau": {
+            "centre_commercial": 8.0,
+            "pharmacie": 2.0
+          },
+          "mauvais": {
+            "centre_commercial": 8.0,
+            "pharmacie": 2.0
+          }
+        },
+        "marque_concurrente": {
+          "beau": {
+            "centre_commercial": 1.0
+          },
+          "mauvais": {
+            "centre_commercial": 1.0
+          }
+        }
+      }
+    },
+    "rythmes": {
+      "tirage": "regulier",
+      "ecart_min": 30,
+      "dispersion": 0.5,
+      "agenda": true,
+      "retour_max_min": 60,
+      "choix_agent": false,
+      "reveils_max": 4,
+      "roles": {
+        "pharmacien": {
+          "debut": 510,
+          "fin": 1170,
+          "consultations": 3,
+          "poste": true
+        },
+        "createur_contenu": {
+          "debut": 480,
+          "fin": 1380,
+          "consultations": 6,
+          "poste": false
+        },
+        "journaliste": {
+          "debut": 480,
+          "fin": 1260,
+          "consultations": 4,
+          "poste": false
+        },
+        "responsable_marque": {
+          "debut": 510,
+          "fin": 1200,
+          "consultations": 4,
+          "poste": false
+        },
+        "habitue_soin": {
+          "debut": 480,
+          "fin": 1260,
+          "consultations": 3,
+          "poste": false
+        },
+        "baigneur_occasionnel": {
+          "debut": 540,
+          "fin": 1260,
+          "consultations": 2,
+          "poste": false
+        },
+        "sceptique": {
+          "debut": 540,
+          "fin": 1320,
+          "consultations": 2,
+          "poste": false
+        },
+        "fidele_autre_marque": {
+          "debut": 540,
+          "fin": 1260,
+          "consultations": 2,
+          "poste": false
+        },
+        "vendeur": {
+          "debut": 540,
+          "fin": 1200,
+          "consultations": 3,
+          "poste": true
+        },
+        "marque_concurrente": {
+          "debut": 600,
+          "fin": 600,
+          "consultations": 1,
+          "poste": false
+        }
+      }
+    },
+    "rag": {
+      "actif": true,
+      "modele_embeddings": "bge-m3",
+      "passages": 3,
+      "souvenirs": 3,
+      "collectif": 2,
+      "memoire": {
+        "candidats": 10,
+        "demi_vie_jours": 7.0,
+        "kappa": 1.0,
+        "seuil_retention": 0.1,
+        "nouveaute_jours": 7,
+        "nouveaute_deja_vu": 0.3,
+        "doublon": 0.92,
+        "poids": {
+          "pertinence": 1.0,
+          "retention": 1.0,
+          "importance": 1.0,
+          "nouveaute": 1.0,
+          "proximite": 0.5,
+          "redondance": 1.0
+        },
+        "proximite": {
+          "proche": 1.0,
+          "abonnement": 0.7,
+          "zone": 0.4,
+          "tous": 0.4
+        },
+        "journal": false
+      }
+    },
+    "oubli": {
+      "actif": true,
+      "connus_jour_1": 0.2,
+      "demi_vie_jours": 10.0,
+      "demi_vie_ecart": 3.0,
+      "seuil": 0.3,
+      "seuil_oubli": 0.15,
+      "renforts": {
+        "proche": 0.3,
+        "publication": 0.15,
+        "article": 0.25,
+        "porteur_vu": 0.05,
+        "porteurs_vus_max": 0.15,
+        "rayon": 0.1
+      },
+      "habituation": 0.3
+    },
+    "lassitude": {
+      "actif": true,
+      "taux": 0.15,
+      "recuperation": 0.1,
+      "niveaux": [
+        0.3,
+        0.6,
+        0.85
+      ],
+      "abandon_c0": 0.3
+    },
+    "monde": {
+      "brand_name": "Vaelys",
+      "ingredient": "nacrelle",
+      "concurrent": "Zelvane",
+      "indice_protection": "Halo 4 (sur une échelle de 1 à 5)"
+    },
+    "population": {
+      "pharmacien": 3,
+      "createur_contenu": 3,
+      "journaliste": 2,
+      "responsable_marque": 1,
+      "habitue_soin": 8,
+      "baigneur_occasionnel": 17,
+      "sceptique": 8,
+      "fidele_autre_marque": 11,
+      "vendeur": 6,
+      "marque_concurrente": 1,
+      "meteo": 1
+    },
+    "zones": {},
+    "ville": {
+      "taille": "auto",
+      "plan": "radioconcentrique",
+      "demi_distance": 120.0
+    }
+  },
+  "git": {
+    "commit": "af48462372cc7732eef269326d5dafcf7b2bf7fe",
+    "modifie": true
+  },
+  "python": "3.12.10",
+  "paquets": {
+    "pydantic": "2.14.1",
+    "aiokafka": "0.14.0",
+    "redis": "8.1.0",
+    "ollama": "0.6.3"
+  }
+}

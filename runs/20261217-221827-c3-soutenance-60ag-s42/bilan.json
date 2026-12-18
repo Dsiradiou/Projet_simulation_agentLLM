@@ -1,0 +1,62 @@
+{
+  "jours": 90,
+  "decisions": 1578,
+  "appels_llm": 1158,
+  "decisions_conservees": 12282,
+  "messages": 70,
+  "deplacements": 10488,
+  "incidents": 1,
+  "violations_temporelles": 0,
+  "informations_manquees": 40,
+  "reveils": 13860,
+  "incidents_par_nature": {
+    "sans_reponse": 1
+  },
+  "injections": 0,
+  "relances": 1,
+  "replis": 0,
+  "declenchements": {
+    "premiere_decision": 60,
+    "relance": 11,
+    "exposition": 737,
+    "message": 283,
+    "flacon_vide": 210,
+    "perturbation": 62,
+    "meteo": 212,
+    "redecouverte": 1
+  },
+  "decouvertes": 49,
+  "oublis": 1,
+  "redecouvertes": 1,
+  "souvenirs": 1157,
+  "bilans_semaine": 417,
+  "prompts_reduits": 1,
+  "retraits_prompt": {
+    "collectif": 1
+  },
+  "achats": 291,
+  "achats_manques": 0,
+  "ruptures": 0,
+  "reassorts": 39,
+  "bascules_palier": 76,
+  "tokens_entree": 1653295,
+  "tokens_sortie": 128129,
+  "duree_llm_s": 1539.86,
+  "duree_chargement_s": 14.62,
+  "cout_par_modele": {
+    "qwen3:1.7b": {
+      "appels": 1158,
+      "tokens_entree": 1653295,
+      "tokens_sortie": 128129,
+      "duree_s": 1539.86
+    }
+  },
+  "duree_reelle_s": 2058.5932732,
+  "evenements_publies": 14195,
+  "evenements_enregistres": 14195,
+  "indicateurs_publies": 1954,
+  "indicateurs_enregistres": 1954,
+  "evenements_externes": 0,
+  "embeddings_appels": 2812,
+  "embeddings_relances": 0
+}

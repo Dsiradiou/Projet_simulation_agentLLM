@@ -1,0 +1,17 @@
+# Configuration C2 du plan d'expériences (« tout grand modèle », référence de E5), à la taille du run
+# de soutenance : même monde, même population et même graine que soutenance-60ag.yaml (C1) ; seul le
+# modèle change : tous les paliers sur qwen3:8b. Les phases restent celles de C1 (pharmaciens à part),
+# pour que le modèle de temps ne change pas entre C1 et C2.
+herite_de: soutenance-60ag.yaml
+
+llm:
+  modeles:
+    grand: qwen3:8b
+    moyen: qwen3:8b
+    petit: qwen3:8b
+  # Un seul modèle pour tous : la somme des requêtes simultanées d'une phase (moyen + petit, puis
+  # grand) ne dépasse pas les 4 que le 8b tient (OLLAMA_NUM_PARALLEL, benchmark du 16 oct.).
+  parallelisme:
+    grand: 4
+    moyen: 2
+    petit: 2

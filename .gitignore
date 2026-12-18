@@ -13,6 +13,8 @@ __pycache__/
 runs/*
 !runs/20261217-160036-soutenance-60ag-s42/
 !runs/20261217-165125-baseline-soutenance-60ag-s42/
+!runs/20261217-225253-c2-soutenance-60ag-s42/
+!runs/20261217-221827-c3-soutenance-60ag-s42/
 
 # Données des conteneurs Docker
 docker-data/

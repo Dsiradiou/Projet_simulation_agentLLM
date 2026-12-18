@@ -3388,7 +3388,7 @@ version évaluée est celle que marque le tag <code>rendu-final</code>.</p>
   <tr><td><code>configs/soutenance-60ag.yaml</code></td><td>Population réduite de soutenance (C8) : 60 agents dont 42 LLM, à côté de la référence à 120 agents (<code>default.yaml</code>). Mode autonome, 90 jours, ville radioconcentrique, graine 42.</td></tr>
   <tr><td><code>configs/baseline-soutenance-60ag.yaml</code></td><td>Sa baseline C0 : même monde et même graine, agents à règles (E1).</td></tr>
   <tr><td><code>runs/20261217-160036-soutenance-60ag-s42/</code></td><td>Run C1 versionné (23 Mo) : événements Parquet, manifeste, bilan, mémoires ChromaDB.</td></tr>
-  <tr><td><code>runs/20261217-165125-baseline-soutenance-60ag-s42/</code></td><td>Run C0 versionné (2,7 Mo). Le <code>.gitignore</code> n'accepte que ces deux runs.</td></tr>
+  <tr><td><code>runs/20261217-165125-baseline-soutenance-60ag-s42/</code></td><td>Run C0 versionné (2,7 Mo). Le <code>.gitignore</code> n'accepte que les runs de soutenance.</td></tr>
   <tr><td><code>README.md</code>, <code>docs/architecture/architecture.md</code>, <code>docs/choix-techniques.md</code>, <code>docs/rapport-technique.md</code></td><td>Section « Rendu » et démarrage rapide, architecture (composants, flux Kafka, stockages), choix techniques et rapport technique. Documents rangés en sous-dossiers de <code>docs/</code>.</td></tr>
   <tr><td><code>docs/resultats/analyse-resultats-soutenance_2026-12-17.pdf</code></td><td>Analyse des deux runs, chaque mesure expliquée, avec deux figures (adoption C1 contre C0, sens par rôle).</td></tr>
 </table>
@@ -3443,8 +3443,48 @@ façon significative dès le jour 15, ce que la baseline ne produit pas. « Effi
   <li>Tout se rejoue depuis le dépôt, sans LLM : la démonstration peut se faire en rejeu sans risque (E3).</li>
 </ul>
 
+<h3>Comparaison des paliers : C2 (tout 8b) et C3 (tout 1.7b)</h3>
+<p class="meta">18 décembre 2026 · Exigences concernées : A5 (taille du modèle), E4 et E5 (coût). Même monde, même
+graine 42, même population de 60 agents : seul le modèle des agents LLM change.
+<code>configs/c2-soutenance-60ag.yaml</code> met les trois paliers sur <code>qwen3:8b</code>,
+<code>configs/c3-soutenance-60ag.yaml</code> sur <code>qwen3:1.7b</code> (parallélisme réduit à 2, 1 et 1 pour
+le 1.7b, instable au-delà). Rapports : <code>docs/mesures/comparaison_2026-12-18_0719.md</code>,
+<code>indicateurs_2026-12-18_0719.md</code>, <code>horloges_2026-12-18_0719.md</code>.</p>
+<table>
+  <tr><th>Mesure</th><th>C0 (règles)</th><th>C1 (mixte)</th><th>C2 (tout 8b)</th><th>C3 (tout 1.7b)</th></tr>
+  <tr><td>Durée réelle pour 90 jours</td><td>17 s</td><td>46 min</td><td>2 h 29</td><td>34 min</td></tr>
+  <tr><td>Appels LLM ; tokens entrée / sortie</td><td>0</td><td>1 401 ; 2,18 M / 151 k</td><td>2 481 ; 3,94 M / 197 k</td><td>1 158 ; 1,65 M / 128 k</td></tr>
+  <tr><td>Temps de calcul LLM (somme des appels) ; chargements</td><td>–</td><td>54 min ; 816 s</td><td>3 h 48 ; 60 s</td><td>26 min ; 15 s</td></tr>
+  <tr><td>Incidents / replis</td><td>0 / 0</td><td>0 / 0</td><td>4 / 0</td><td>1 / 0</td></tr>
+  <tr><td>Messages émis</td><td>305</td><td>180</td><td>842</td><td>70</td></tr>
+  <tr><td>10 porteurs atteints ; pic ; fin</td><td>J32 ; 49 à J47 ; 33</td><td>J16 ; 41 à J69 ; 26</td><td>J52 ; 12 à J53 ; 7</td><td>J21 ; 50 à J60 ; 40</td></tr>
+  <tr><td>Sens des rôles LLM à la fin</td><td>tendance 28, dépassé 13</td><td>efficace 10, tendance 14, banal 13, dépassé 4</td><td>tendance 32, banal 9</td><td>efficace 27, tendance 5, banal 5, dépassé 4</td></tr>
+  <tr><td>Information mutuelle rôle × sens, rôles LLM, fin (p)</td><td>0,18 (0,13)</td><td>0,28 (0,02)</td><td>0,04 (0,99)</td><td>0,19 (0,55)</td></tr>
+  <tr><td>Prompts réduits ; informations manquées</td><td>– ; 0</td><td>21 % ; 318</td><td>57 % ; 851</td><td>0 % ; 40</td></tr>
+  <tr><td>Dérives (décisions LLM)</td><td>–</td><td>62 / 1 401 (4,4 %)</td><td>116 / 2 477 (4,7 %), dont 108 inventions de personne</td><td>67 / 1 157 (5,8 %), dont 39 de langue</td></tr>
+</table>
+<p>Ce que montrent ces runs, une graine chacun :</p>
+<ul>
+  <li><strong>Le 8b parle beaucoup et n'achète presque pas</strong> : quatre fois plus de messages qu'en C1, mais
+    12 porteurs au plus. Le sens reste « tendance » ou « banal » pour tous les rôles : aucune structure par rôle
+    (p = 0,99). Ses prompts, plus longs à cause des messages reçus, sont réduits une fois sur deux.</li>
+  <li><strong>Le 1.7b adopte vite et dit « efficace »</strong> : 50 porteurs au pic, « efficace » pour 27 des 41
+    rôles LLM, peu de messages (70). C'est l'adoption la plus forte des quatre configurations, sans
+    structure par rôle significative (p = 0,55).</li>
+  <li><strong>Seul le mélange de tailles produit un sens qui dépend du rôle</strong> (C1, p = 0,02). Le choix
+    des paliers d'A5 n'est donc pas qu'une question de coût : il change le résultat.</li>
+  <li><strong>Coût</strong> : C2 coûte 1,8 fois les appels de C1 et 4,2 fois son temps de calcul LLM ; C3 coûte
+    un peu moins d'appels que C1 et la moitié de son temps de calcul. Sans mesure de puissance du GPU, le
+    temps de calcul sert d'approximation de l'énergie (E5).</li>
+  <li>Les 851 informations manquées de C2 viennent de la phase séparée du palier « grand », gardée même quand
+    tous les paliers ont le même modèle.</li>
+</ul>
+<p>Rejeu des deux runs (<code>replay.rejeu --verifier</code>) : bilan identique. Les deux runs sont versionnés
+avec ceux de C1 et C0 (<code>.gitignore</code> : quatre exceptions).</p>
+
 <h3>Version évaluée</h3>
-<p>Le tag <code>rendu-final</code> est posé sur le commit qui ajoute les deux runs et cette entrée.</p>
+<p>Le tag <code>rendu-final</code> est posé sur le commit qui ajoute les deux runs C1 et C0 et cette entrée,
+avant la comparaison C2 et C3.</p>
 </section>
 
 </body>

@@ -1,0 +1,16 @@
+# Configuration C3 du plan d'expériences (« tout petit modèle », borne basse du coût), à la taille du
+# run de soutenance : même monde, même population et même graine que soutenance-60ag.yaml (C1) ; seul
+# le modèle change : tous les paliers sur qwen3:1.7b. Les phases restent celles de C1.
+herite_de: soutenance-60ag.yaml
+
+llm:
+  modeles:
+    grand: qwen3:1.7b
+    moyen: qwen3:1.7b
+    petit: qwen3:1.7b
+  # Le 1.7b est instable au-delà de 2 requêtes simultanées (benchmark du 16 oct. : 92 % de JSON
+  # valides et p90 à 12 s à 4) : au plus 2 par phase.
+  parallelisme:
+    grand: 2
+    moyen: 1
+    petit: 1
